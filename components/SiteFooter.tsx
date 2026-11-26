@@ -49,6 +49,7 @@ export function SiteFooter() {
               ...SERVICES.slice(6),
               { href: "/judge", bn: "জাজ মোড", en: "Judge mode" },
               { href: "/demo", bn: "এক ক্লিকে ডেমো", en: "One-click demo" },
+              { href: "/district", bn: "জেলা ড্যাশবোর্ড", en: "District dashboard" },
               { href: "/docs", bn: "ডকুমেন্টেশন", en: "Docs" },
               { href: "/audit", bn: "অডিট রিপোর্ট", en: "Audit report" },
             ].map((s) => (

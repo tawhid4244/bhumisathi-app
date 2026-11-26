@@ -16,8 +16,17 @@ export function rng(seed: number) {
   };
 }
 
+// ---------- place ----------
+// A real district and upazila (the pilot area) with fictional mouzas, people and records.
+export const PLACE = {
+  district_bn: "মানিকগঞ্জ",
+  district_en: "Manikganj",
+  upazila_bn: "সাটুরিয়া",
+  upazila_en: "Saturia",
+} as const;
+
 // ---------- ids ----------
-export const MOUZA = { NAYAPARA: 1, CHARPARA: 2 } as const;
+export const MOUZA = { NAYAPARA: 1, CHARPARA: 2, SONATOLA: 3, BILPARA: 4 } as const;
 /** Dag id = 1000 × mouza + dag number, e.g. Nayapara 145 → 1145, Charpara 210 → 2210. */
 export const dagId = (mouza: number, dagNo: number) => mouza * 1000 + dagNo;
 
@@ -216,7 +225,11 @@ const DOBA = ["জলাশয়", "Waterbody"] as const;
 /** Old surveys numbered dags differently; this is how each mouza's numbers moved. */
 function surveyDagNo(mouza: number, dagNo: number, survey: Survey): number {
   const shift =
-    mouza === MOUZA.NAYAPARA ? { CS: 79, SA: 45, RS: 0, BS: 0 } : { CS: 120, SA: 60, RS: 0, BS: 0 };
+    mouza === MOUZA.NAYAPARA
+      ? { CS: 79, SA: 45, RS: 0, BS: 0 }
+      : mouza === MOUZA.CHARPARA
+        ? { CS: 120, SA: 60, RS: 0, BS: 0 }
+        : { CS: 0, SA: 0, RS: 0, BS: 0 }; // district mouzas: numbering unchanged since CS
   return dagNo - shift[survey];
 }
 
@@ -420,10 +433,57 @@ function fillerDags(rand: () => number): DagSpec[] {
   return specs;
 }
 
+/**
+ * Two more mouzas in other unions of the demo upazila (Sonatola 1–24, Bilpara 1–20), so the
+ * district dashboard has a real spread. Own random stream: the first two mouzas are unchanged.
+ */
+function districtDags(rand: () => number): DagSpec[] {
+  const specs: DagSpec[] = [];
+  const fillerOwner = () => FILLER_START + Math.floor(rand() * FILLER_NAMES.length);
+  const ranges: [number, number, number, number][] = [
+    [MOUZA.SONATOLA, 1, 24, 400],
+    [MOUZA.BILPARA, 1, 20, 500],
+  ];
+  for (const [mouza, from, to, baseKh] of ranges) {
+    for (let dagNo = from; dagNo <= to; dagNo++) {
+      const area = round(4 + rand() * 50, 1);
+      const a = fillerOwner();
+      let b = fillerOwner();
+      if (b === a) b = FILLER_START + ((b - FILLER_START + 1) % FILLER_NAMES.length);
+      const coOwned = rand() < 0.35;
+      const kind = rand();
+      const [classBn, classEn] = kind < 0.2 ? VITI : kind < 0.27 ? DOBA : NAL;
+      specs.push({
+        mouza,
+        dagNo,
+        area,
+        classBn,
+        classEn,
+        chain: {
+          CS: { khatianNo: mouza === MOUZA.SONATOLA ? 4 : 7, owners: [{ id: rand() < 0.5 ? H.MANNAN : H.JABBAR }] }, // prettier-ignore
+          SA: { khatianNo: 30 + (dagNo % 5), owners: [{ id: rand() < 0.5 ? H.LUTFOR : H.SAMAD }] },
+          RS: { khatianNo: 70 + (dagNo - from), owners: [{ id: a }] },
+          BS: {
+            khatianNo: baseKh + (dagNo - from),
+            owners: coOwned
+              ? [
+                  { id: a, share: round(area / 2, 2) },
+                  { id: b, share: round(area - round(area / 2, 2), 2) },
+                ]
+              : [{ id: a, share: area }],
+          },
+        },
+      });
+    }
+  }
+  return specs;
+}
+
 // ---------- assemble ----------
 export function buildWorld(seed = 2026): World {
   const rand = rng(seed);
-  const specs = [...storyDags(), ...fillerDags(rand)].sort(
+  const districtRand = rng(seed + 1);
+  const specs = [...storyDags(), ...fillerDags(rand), ...districtDags(districtRand)].sort(
     (x, y) => dagId(x.mouza, x.dagNo) - dagId(y.mouza, y.dagNo),
   );
 
@@ -434,10 +494,7 @@ export function buildWorld(seed = 2026): World {
       name_bn: "নয়াপাড়া",
       name_en: "Nayapara",
       jl_no: 45,
-      district_bn: "ঢাকা (কাল্পনিক)",
-      district_en: "Dhaka (synthetic)",
-      upazila_bn: "ডেমো উপজেলা",
-      upazila_en: "Demo Upazila",
+      ...PLACE,
       map_sheet: 1,
       map_scale_in_per_mile: 16,
       has_map: true,
@@ -449,15 +506,27 @@ export function buildWorld(seed = 2026): World {
       name_bn: "চরপাড়া",
       name_en: "Charpara",
       jl_no: 46,
-      district_bn: "ঢাকা (কাল্পনিক)",
-      district_en: "Dhaka (synthetic)",
-      upazila_bn: "ডেমো উপজেলা",
-      upazila_en: "Demo Upazila",
+      ...PLACE,
       map_sheet: null,
       map_scale_in_per_mile: null,
       has_map: false,
       is_synthetic: true,
     },
+    ...[
+      [MOUZA.SONATOLA, "SNT", "সোনাতলা", "Sonatola", 51],
+      [MOUZA.BILPARA, "BLP", "বিলপাড়া", "Bilpara", 63],
+    ].map(([id, code, bn, en, jl]) => ({
+      id,
+      code,
+      name_bn: bn,
+      name_en: en,
+      jl_no: jl,
+      ...PLACE,
+      map_sheet: null,
+      map_scale_in_per_mile: null,
+      has_map: false,
+      is_synthetic: true,
+    })),
   ];
 
   const dags = specs.map((s) => ({
@@ -532,7 +601,7 @@ export function buildWorld(seed = 2026): World {
 
   const bsKhatian = (mouza: number, no: number) => khatianIds.get(khatianKey(mouza, "BS", no))!;
   const N = MOUZA.NAYAPARA;
-  const office = "ডেমো সাব-রেজিস্ট্রি অফিস (কাল্পনিক)";
+  const office = "সাটুরিয়া সাব-রেজিস্ট্রি অফিস (ডেমো)";
 
   const deeds = [
     {
@@ -642,7 +711,9 @@ export function buildWorld(seed = 2026): World {
 
   // Land development tax: paid for everyone on the BS khatian, with two exceptions.
   const land_tax: Record<string, unknown>[] = [];
+  const taxRand = rng(seed + 2);
   for (const s of specs) {
+    const arrears = s.mouza >= MOUZA.SONATOLA && taxRand() < 0.2; // ~1 in 5 district plots behind
     const id = dagId(s.mouza, s.dagNo);
     if (s.chain.BS.owners.some((o) => o.id === OWNER.GOVT)) continue; // khas: no tax
     for (const o of s.chain.BS.owners) {
@@ -650,6 +721,7 @@ export function buildWorld(seed = 2026): World {
       let paid = "2026-07-15";
       if (s.mouza === N && s.dagNo === 147) [fy, paid] = ["2021-22", "2021-09-10"];
       if (o.id === OWNER.ABDUL_KARIM) [fy, paid] = ["2024-25", "2024-08-01"];
+      if (arrears) [fy, paid] = ["2023-24", "2023-08-20"];
       land_tax.push({
         dag_id: id,
         owner_id: o.id,

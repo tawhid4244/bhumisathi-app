@@ -6,7 +6,7 @@ scenario built so far passes. All data is synthetic.
 
 ## Shared synthetic world (seed 2026)
 
-- District Dhaka (synthetic), upazila "Demo Upazila"
+- District Manikganj, upazila Saturia (real names; mouzas, people and records are fictional)
 - Mouza **Nayapara**, JL 45, sheet 1, map scale 16 in = 1 mile, dags 141–149 with map polygons plus 150–179 table-only (polygons in `content/maps/nayapara.json`,
   map units: 1000 = 1 inch; areas from the shoelace formula)
 - Mouza **Charpara**, JL 46, dags 210–230 (table data only, no map)

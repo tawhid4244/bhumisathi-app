@@ -647,8 +647,8 @@ function requireAcLand(user: SessionUser, a: { type: string; details: AppDetails
 }
 
 const HEARING_PLACE = {
-  bn: "সহকারী কমিশনার (ভূমি) অফিস, ডেমো উপজেলা (কাল্পনিক)",
-  en: "AC Land office, demo upazila (fictional)",
+  bn: "সহকারী কমিশনার (ভূমি) অফিস, সাটুরিয়া, মানিকগঞ্জ (ডেমো)",
+  en: "AC Land office, Saturia, Manikganj (demo)",
 };
 
 /** Officer calls a hearing (mutation): notice to the applicant and SMS to both deed parties. */

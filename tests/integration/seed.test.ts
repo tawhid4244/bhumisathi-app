@@ -61,7 +61,10 @@ describe("synthetic seed", () => {
       (select count(*)::int from khas_flags where dag_id = 1149) as khas,
       (select count(*)::int from liens where dag_id = 1146 and status = 'active') as liens,
       (select count(*)::int from court_cases where dag_id = 1142 and status = 'pending') as cases`;
-    expect(counts[0]).toEqual({ dags: 60, khas: 1, liens: 1, cases: 1 });
+    // 60 plots in Nayapara and Charpara + 44 in the district mouzas Sonatola and Bilpara
+    expect(counts[0]).toEqual({ dags: 104, khas: 1, liens: 1, cases: 1 });
+    const places = await sql`select distinct district_en, upazila_en from mouzas`;
+    expect(places).toEqual([{ district_en: "Manikganj", upazila_en: "Saturia" }]);
 
     const heirsDags = await sql`
       select d.dag_no, s.share_dec::float as share

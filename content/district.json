@@ -1,0 +1,13 @@
+{
+  "note": "Pilot area for the demo: a real district, upazila and unions; every mouza, person and record is fictional (synthetic).",
+  "district_bn": "মানিকগঞ্জ",
+  "district_en": "Manikganj",
+  "upazila_bn": "সাটুরিয়া",
+  "upazila_en": "Saturia",
+  "unions": [
+    { "bn": "সাটুরিয়া ইউনিয়ন", "en": "Saturia union", "mouzas": ["NAY"] },
+    { "bn": "তিল্লী ইউনিয়ন", "en": "Tilli union", "mouzas": ["CHR"] },
+    { "bn": "ধানকোড়া ইউনিয়ন", "en": "Dhankora union", "mouzas": ["SNT"] },
+    { "bn": "হরগজ ইউনিয়ন", "en": "Hargaj union", "mouzas": ["BLP"] }
+  ]
+}
