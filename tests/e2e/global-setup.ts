@@ -11,6 +11,6 @@ export default async function globalSetup() {
   const sql = getSql();
   await migrate(sql);
   await seed(sql);
-  await ensureDemoUsers(sql); // the accounts the e2e setup project logs in with
+  await ensureDemoUsers(sql, true); // the accounts the e2e setup logs in with (force: tests may have made them)
   await closeSql();
 }

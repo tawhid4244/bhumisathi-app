@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { chargeSandbox, METHOD_LABEL, type PaymentMethod } from "../adapters/payment";
 import { withUser } from "../auth/db";
 import { allowed, type SessionUser } from "../auth/roles";
+import { canActAs, nextOffice, OFFICES, type Office, type OfficeApproval } from "../auth/offices";
 import {
   APPLICATION_TYPES,
   applyFee,
@@ -560,6 +561,9 @@ export interface InboxItem {
   sla: "green" | "amber" | "red";
   days_left: number | null;
   can_hear: boolean;
+  /** Mutation only: the office whose turn it is, and the sign-offs so far. */
+  stage: Office | null;
+  approvals: OfficeApproval[];
 }
 
 /** Applications waiting for an officer, the most urgent first. */
@@ -574,8 +578,11 @@ export async function officeInbox(user: SessionUser): Promise<InboxItem[]> {
     from applications a join users u on u.id = a.applicant_user_id
     where a.status in ('in_review', 'hearing')
     order by (a.details->>'urgent')::boolean is true desc, a.due_on nulls last, a.id`;
-  return rows.map(({ details: d, ...r }) => {
+  // A mutation waits in one office at a time: show it only to the office whose turn it is.
+  const visible = rows.filter((r) => r.type !== "mutation" || canActAs(user, nextOffice(r.details.approvals) ?? "ac_land")); // prettier-ignore
+  return visible.map(({ details: d, ...r }) => {
     const s = summarize(r.type, d);
+    const stage = r.type === "mutation" ? nextOffice(d.approvals) : null;
     return {
       ...r,
       // An anonymous complaint never shows who filed it, not even to the office.
@@ -587,9 +594,56 @@ export async function officeInbox(user: SessionUser): Promise<InboxItem[]> {
       hearing_on: day(r.hearing_on),
       due_on: day(r.due_on),
       sla: r.days_left == null ? "green" : r.days_left < 0 ? "red" : r.days_left <= 2 ? "amber" : "green", // prettier-ignore
-      can_hear: !!APPLICATION_TYPES[r.type]?.hearing && r.status === "in_review",
+      can_hear: !!APPLICATION_TYPES[r.type]?.hearing && r.status === "in_review" && (r.type !== "mutation" || stage === "ac_land"), // prettier-ignore
+      stage,
+      approvals: d.approvals ?? [],
     };
   });
+}
+
+/**
+ * Steps 1 and 2 of a mutation: the Sub-Registrar confirms the deed, then the Union Land Office
+ * confirms possession and that the seller's land tax is paid (checked here, not just ticked).
+ * The AC Land's step 3 is the hearing and decision below.
+ */
+export async function officeApprove(user: SessionUser, appNo: string, note?: string) {
+  const out = await getSql().begin(async (tx) => {
+    const [a] = (await tx`
+      select id, app_no, type, status, details, applicant_user_id, dag_id from applications
+      where app_no = ${appNo} for update`) as unknown as (AppRow & { status: AppStatus; dag_id: number | null })[]; // prettier-ignore
+    if (!a) throw NOT_FOUND();
+    if (a.type !== "mutation" || a.status !== "in_review") throw new ApplicationError("এই আবেদনে এখন অফিসের যাচাই নেই।", "This application is not waiting for an office check.", 409); // prettier-ignore
+    const stage = nextOffice(a.details.approvals);
+    if (stage !== "sub_registrar" && stage !== "union_land") throw new ApplicationError("এই ধাপ এসি ল্যান্ডের শুনানি ও আদেশ।", "This step is the AC Land's hearing and order.", 409); // prettier-ignore
+    if (!canActAs(user, stage)) throw new ApplicationError(`এখন ${OFFICES[stage].bn}-এর পালা।`, `It is the ${OFFICES[stage].en}'s turn.`, 403); // prettier-ignore
+    if (stage === "union_land" && a.details.deed_id) {
+      // The seller's land development tax must be paid before ownership can move.
+      const [d] = (await tx`select dd.seller_owner_id, m.name_en as mouza, dg.dag_no from deeds dd join dags dg on dg.id = dd.dag_id join mouzas m on m.id = dg.mouza_id where dd.id = ${a.details.deed_id}`) as unknown as { seller_owner_id: number; mouza: string; dag_no: number }[]; // prettier-ignore
+      if (d) {
+        const tax = await landTaxReport(d.mouza, d.dag_no);
+        const due = tax.holders.find((h) => h.owner_id === d.seller_owner_id)?.due_tk ?? 0;
+        if (due > 0) throw new ApplicationError(`বিক্রেতার ভূমি উন্নয়ন কর ${bn(due)} টাকা বকেয়া — আগে পরিশোধ করতে হবে।`, `The seller owes Tk ${due} land tax — it must be paid first.`, 409); // prettier-ignore
+      }
+    }
+    const approval: OfficeApproval = { office: stage, at: new Date().toISOString(), by_bn: user.name_bn, note: note?.trim() || null }; // prettier-ignore
+    await tx`update applications set details = jsonb_set(details, '{approvals}', coalesce(details->'approvals', '[]'::jsonb) || ${tx.json([approval] as unknown as postgres.JSONValue)}), updated_at = now() where id = ${a.id}`; // prettier-ignore
+    const o = OFFICES[stage];
+    const nextId = nextOffice([...(a.details.approvals ?? []), approval])!;
+    const next = OFFICES[nextId];
+    await event(tx, a.id, user.role, "office_approved", `ধাপ ${bn(o.step)}/৩ — ${o.bn} অনুমোদন করেছেন: ${o.checks_bn} এরপর: ${next.bn}।`, `Step ${o.step}/3 — ${o.en} approved: ${o.checks_en} Next: ${next.en}.`); // prettier-ignore
+    await notify(tx, a.applicant_user_id, { title_bn: `${appNo}: ধাপ ${bn(o.step)}/৩ সম্পন্ন`, title_en: `${appNo}: step ${o.step}/3 done`, body_bn: `${o.bn} অনুমোদন করেছেন। এখন ${next.bn}।`, body_en: `${o.en} approved. Now with the ${next.en}.`, link: `/my/applications/${appNo}` }); // prettier-ignore
+    return { dag_id: a.dag_id, stage, next: nextId };
+  });
+  await appendAudit({ user, action: "app_office_approve", dag_id: out.dag_id, detail: { app_no: appNo, office: out.stage } }); // prettier-ignore
+  return { app_no: appNo, approved: out.stage, next: out.next };
+}
+
+/** Steps 1–2 must be done, and the caller must be the AC Land, before the hearing or the order. */
+function requireAcLand(user: SessionUser, a: { type: string; details: AppDetails }) {
+  if (a.type !== "mutation") return;
+  const stage = nextOffice(a.details.approvals);
+  if (stage !== "ac_land") throw new ApplicationError(`আগে ${OFFICES[stage!].bn}-এর অনুমোদন লাগবে।`, `The ${OFFICES[stage!].en} must approve first.`, 409); // prettier-ignore
+  if (!canActAs(user, "ac_land")) throw new ApplicationError("শুনানি ও চূড়ান্ত আদেশ শুধু এসি ল্যান্ড দিতে পারেন।", "Only the AC Land can hold the hearing and give the order.", 403); // prettier-ignore
 }
 
 const HEARING_PLACE = {
@@ -604,6 +658,7 @@ export async function scheduleHearing(user: SessionUser, appNo: string, onDate?:
     const [a] = (await tx`select id, app_no, type, status, details, applicant_user_id, dag_id from applications where app_no = ${appNo} for update`) as unknown as (AppRow & { status: AppStatus; dag_id: number | null })[]; // prettier-ignore
     if (!a) throw NOT_FOUND();
     if (!APPLICATION_TYPES[a.type].hearing || a.status !== "in_review") throw new ApplicationError("এই আবেদনে এখন শুনানি ডাকা যায় না।", "A hearing cannot be called for this application now.", 409); // prettier-ignore
+    requireAcLand(user, a);
     const [{ on }] = (await tx`select coalesce(${onDate ?? null}::date, bd_today() + 7) as on`) as unknown as [{ on: Date }]; // prettier-ignore
     const date = day(on)!;
     await tx`insert into hearings (application_id, hearing_on, place_bn, place_en)
@@ -649,6 +704,14 @@ export async function decideApplication(
       where app_no = ${appNo} for update`) as unknown as (AppRow & { status: AppStatus; dag_id: number | null })[]; // prettier-ignore
     if (!a) throw NOT_FOUND();
     if (a.status !== "in_review" && a.status !== "hearing") throw new ApplicationError("এই আবেদন এখন সিদ্ধান্তের জন্য অপেক্ষায় নেই।", "This application is not waiting for a decision.", 409); // prettier-ignore
+    // Mutation: any office may reject at its own step; only the AC Land approves, after steps 1–2.
+    if (a.type === "mutation") {
+      if (decision === "approve") requireAcLand(user, a);
+      else {
+        const stage = nextOffice(a.details.approvals) ?? "ac_land";
+        if (!canActAs(user, stage)) throw new ApplicationError(`এখন ${OFFICES[stage].bn}-এর পালা।`, `It is the ${OFFICES[stage].en}'s turn.`, 403); // prettier-ignore
+      }
+    }
     const isComplaint = a.type === "complaint";
     if ((decision === "reject" || isComplaint) && !text) {
       throw new ApplicationError(isComplaint ? "কী ব্যবস্থা নেওয়া হয়েছে তা লিখুন।" : "নামঞ্জুরের কারণ লিখুন।", isComplaint ? "Write what was done." : "Write the reason for rejecting.", 400); // prettier-ignore
@@ -669,7 +732,8 @@ export async function decideApplication(
     }
     if (a.type === "mutation") {
       const due = approvalFee(feeFor(a.type, a.details as Record<string, unknown>));
-      await tx`update applications set status = 'final_payment_due' where id = ${a.id}`;
+      const order: OfficeApproval = { office: "ac_land", at: new Date().toISOString(), by_bn: user.name_bn, note: text || null }; // prettier-ignore
+      await tx`update applications set status = 'final_payment_due', details = jsonb_set(details, '{approvals}', coalesce(details->'approvals', '[]'::jsonb) || ${tx.json([order] as unknown as postgres.JSONValue)}) where id = ${a.id}`; // prettier-ignore
       await event(tx, a.id, user.role, "approved", `এসি ল্যান্ড নামজারি অনুমোদন করেছেন। ডিসিআর ফি ${bn(due)} টাকা পরিশোধ করলে নতুন খতিয়ান হবে।`, `The AC Land approved the mutation. Pay the DCR fee of Tk ${due} to get the new khatian.`); // prettier-ignore
       await notify(tx, a.applicant_user_id, { title_bn: `${appNo}: নামজারি অনুমোদিত`, title_en: `${appNo}: mutation approved`, body_bn: `ডিসিআর ফি ${bn(due)} টাকা পরিশোধ করুন।`, body_en: `Pay the DCR fee of Tk ${due}.`, link: `/my/applications/${appNo}` }); // prettier-ignore
       return { dag_id: a.dag_id, doc: null, status: "final_payment_due" as AppStatus };

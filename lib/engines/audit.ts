@@ -124,6 +124,7 @@ export const ACTION_BN: Record<string, string> = {
   doc_issue: "স্বাক্ষরিত ডকুমেন্ট ইস্যু করেছেন",
   doc_verify: "স্বাক্ষরিত ডকুমেন্ট যাচাই করেছেন",
   docs_settings: "/docs পাতার প্রকাশ বদলেছেন",
+  app_office_approve: "নামজারির একটি অফিস-ধাপ অনুমোদন করেছেন",
 };
 
 export const ACTION_EN: Record<string, string> = {
@@ -145,6 +146,7 @@ export const ACTION_EN: Record<string, string> = {
   denied: "tried to register without permission (blocked)",
   unlock_account: "unlocked an account",
   docs_settings: "changed /docs publishing",
+  app_office_approve: "approved one office step of a mutation",
 };
 
 export const ROLE_LABEL_EN: Record<string, string> = {

@@ -20,13 +20,14 @@ describe("one-click demo access", () => {
   });
 
   it("creates the account on first use and opens a session for it", async () => {
-    await sql`delete from users where email = 'acland@demo.bhumisathi.test'`;
-    const { token, next } = await demoLogin("ac-land");
-    expect(next).toBe("/inbox");
+    // the judges' admin is the only persona no e2e test signs in to with a password
+    await sql`delete from users where email = ${JUDGE_ADMIN_EMAIL}`;
+    const { token, next } = await demoLogin("admin");
+    expect(next).toBe("/admin");
     const u = await userFromToken(token);
-    expect(u).toMatchObject({ email: "acland@demo.bhumisathi.test", role: "officer" });
+    expect(u).toMatchObject({ email: JUDGE_ADMIN_EMAIL, role: "admin" });
     // second time: same account, new session
-    const again = await userFromToken((await demoLogin("ac-land")).token);
+    const again = await userFromToken((await demoLogin("admin")).token);
     expect(again!.id).toBe(u!.id);
   });
 

@@ -1,4 +1,5 @@
 import { listFees } from "../engines/fees";
+import type { OfficeApproval } from "../auth/offices";
 
 // The land services of "Bhumi shathi.docx" (the 11 services on land.gov.bd) and which ones a
 // citizen can already apply for here. One list, read by /services, the application engine,
@@ -302,6 +303,8 @@ export interface AppDetails {
   buyer_bn?: string;
   buyer_en?: string;
   new_khatian_no?: number;
+  /** Sign-offs by the three offices, in order (lib/auth/offices.ts). */
+  approvals?: OfficeApproval[];
   // land tax
   owner_id?: number;
   holder_bn?: string;

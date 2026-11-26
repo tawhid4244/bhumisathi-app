@@ -15,7 +15,7 @@ test.beforeEach(async ({ request }) => {
 
 const status = (page: Page) => page.getByTestId("status").first();
 
-test("G9: sale on dag 145 → mutation → hearing → approval → DCR → Jamal holds 10 dec", async ({
+test("G9: sale on dag 145 → mutation → three offices → hearing → order → DCR → Jamal holds 10 dec", async ({
   page,
   browser,
 }) => {
@@ -45,14 +45,37 @@ test("G9: sale on dag 145 → mutation → hearing → approval → DCR → Jama
     .click();
   await expect(status(page)).toHaveAttribute("data-status", "in_review");
 
-  // AC Land: hearing, then approval.
+  // The citizen sees the three offices; step 1 is now with the Sub-Registrar.
+  await expect(page.getByTestId("office-chain").locator('[data-state="now"]')).toHaveAttribute("data-office", "sub_registrar"); // prettier-ignore
+  await expect(page.getByTestId("no-dalal")).toBeVisible();
+
+  // Step 1 — Sub-Registrar confirms the deed and forwards it.
   await officer.goto("/inbox");
-  const row = officer.locator(`[data-app="${appNo}"]`);
+  await expect(officer.getByTestId("my-office")).toContainText("সাব-রেজিস্ট্রার");
+  await officer.locator(`[data-app="${appNo}"]`).getByTestId("office-approve").click();
+  await expect(officer.locator(`[data-app="${appNo}"]`)).toHaveCount(0);
+  await office.close();
+
+  // Step 2 — Union Land Office: possession and land tax checked, forwarded.
+  const unionCtx = await browser.newContext({ storageState: AUTH.unionland });
+  const union = await unionCtx.newPage();
+  await union.goto("/inbox");
+  const urow = union.locator(`[data-app="${appNo}"]`);
+  await expect(urow.getByTestId("office-chain").locator('[data-office="sub_registrar"]')).toHaveAttribute("data-state", "done"); // prettier-ignore
+  await urow.getByTestId("office-approve").click();
+  await expect(union.locator(`[data-app="${appNo}"]`)).toHaveCount(0);
+  await unionCtx.close();
+
+  // Step 3 — AC Land: hearing, then the final order.
+  const acCtx = await browser.newContext({ storageState: AUTH.acland });
+  const ac = await acCtx.newPage();
+  await ac.goto("/inbox");
+  const row = ac.locator(`[data-app="${appNo}"]`);
   await row.getByRole("button", { name: "শুনানি ডাকুন (৭ দিন পর)" }).click();
   await expect(row).toContainText("শুনানি");
   await row.getByRole("button", { name: "নামজারি অনুমোদন" }).click();
-  await expect(officer.locator(`[data-app="${appNo}"]`)).toHaveCount(0);
-  await office.close();
+  await expect(ac.locator(`[data-app="${appNo}"]`)).toHaveCount(0);
+  await acCtx.close();
 
   // Citizen pays the DCR fee; the new khatian is issued.
   await page.reload();

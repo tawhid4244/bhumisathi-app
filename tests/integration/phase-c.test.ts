@@ -12,7 +12,8 @@ import { seed } from "@/scripts/seed";
 import { H, OWNER } from "@/scripts/seed-data";
 
 // Phase C golden scenarios on the real database:
-//   G9  mutation: sale of 10 dec on dag 145 → apply → hearing → approve → DCR fee → new khatian;
+//   G9  mutation: sale of 10 dec on dag 145 → apply → three offices in turn (Sub-Registrar, Union
+//       Land Office, AC Land hearing + order) → DCR fee → new khatian;
 //       Jomi Check shows Jamal 10 dec, Rahim 10; a seal from before turns "superseded".
 //   G10 land tax: dag 147 has arrears (amber) → dakhila → the arrears reason is gone.
 //   G11 complaint: "a broker asked for Tk 5,000" → category, urgency, amount → resolved.
@@ -24,17 +25,29 @@ process.env.SEAL_PRIVATE_KEY ??= generateKeyPairSync("ed25519")
 const sql = getSql();
 let citizen: SessionUser;
 let officer: SessionUser;
+let subReg: SessionUser, unionLand: SessionUser, acLand: SessionUser;
 
 async function make(email: string, role: SessionUser["role"]): Promise<SessionUser> {
   const id = await upsertUser({ email, name_bn: `পরীক্ষা ${role}`, role, passwordHash: "scrypt$1$1$1$x$y" }); // prettier-ignore
   return { id, email, name_bn: `পরীক্ষা ${role}`, role };
 }
 const as = (user: SessionUser) => ({ user });
+/** An office desk account: reuse it if it exists, never touch its password (e2e logs in with it). */
+async function desk(email: string): Promise<SessionUser> {
+  const [u] = await sql<{ id: string }[]>`
+    insert into users (email, name_bn, role, password_hash) values (${email}, 'ডেস্ক', 'officer', 'scrypt$1$1$1$x$y')
+    on conflict (email) do update set email = excluded.email returning id`;
+  return { id: u!.id, email, name_bn: "ডেস্ক", role: "officer" };
+}
 
 beforeAll(async () => {
   await seed(sql);
   citizen = await make("citizen@phasec.test", "citizen");
   officer = await make("officer@phasec.test", "officer");
+  // the three office desks of the demo (lib/auth/offices.ts)
+  [subReg, unionLand, acLand] = await Promise.all(
+    ["officer", "unionland", "acland"].map((n) => desk(`${n}@demo.bhumisathi.test`)),
+  );
 });
 afterAll(async () => {
   await sql`delete from users where email like '%@phasec.test'`;
@@ -43,7 +56,7 @@ afterAll(async () => {
 });
 
 describe("G9 mutation", () => {
-  it("sale → mutation application → hearing → approval → DCR fee → shares move", async () => {
+  it("sale → mutation → three offices in turn → hearing → order → DCR fee → shares move", async () => {
     const sale = (await runTool("register_sale", { mouza: "Nayapara", dag_no: 145, seller_id: OWNER.RAHIM, buyer_id: OWNER.JAMAL, area_dec: 10 }, as(officer))) as { ok: boolean; ref: string }; // prettier-ignore
     expect(sale.ok).toBe(true);
     const seal = (await runTool("seal_issue", { mouza: "Nayapara", dag_no: 145 }, SYSTEM)) as { code: string }; // prettier-ignore
@@ -56,12 +69,25 @@ describe("G9 mutation", () => {
     await expect(runTool("application_submit", { type: "mutation", details: { deed_no: sale.ref } }, as(citizen))).rejects.toBeInstanceOf(ApplicationError); // prettier-ignore
 
     await runTool("application_pay", { app_no: sub.app_no, method: "bkash" }, as(citizen));
-    const heard = (await runTool("application_hearing", { app_no: sub.app_no }, as(officer))) as { status: string; hearing_on: string }; // prettier-ignore
+
+    // Three offices, in order. Nobody can skip ahead or act for another office.
+    const inboxOf = async (u: SessionUser) => ((await runTool("application_inbox", {}, as(u))) as { app_no: string; stage: string | null }[]).find((a) => a.app_no === sub.app_no); // prettier-ignore
+    expect(await inboxOf(subReg)).toMatchObject({ stage: "sub_registrar" });
+    expect(await inboxOf(acLand)).toBeUndefined(); // not the AC Land's turn yet
+    await expect(runTool("application_hearing", { app_no: sub.app_no }, as(acLand))).rejects.toMatchObject({ status: 409 }); // prettier-ignore
+    await expect(runTool("application_decide", { app_no: sub.app_no, decision: "approve" }, as(acLand))).rejects.toMatchObject({ status: 409 }); // prettier-ignore
+    await expect(runTool("application_office_approve", { app_no: sub.app_no }, as(unionLand))).rejects.toMatchObject({ status: 403 }); // prettier-ignore
+    expect(await runTool("application_office_approve", { app_no: sub.app_no }, as(subReg))).toMatchObject({ approved: "sub_registrar", next: "union_land" }); // prettier-ignore
+    expect(await inboxOf(unionLand)).toMatchObject({ stage: "union_land", approvals: [{ office: "sub_registrar" }] }); // prettier-ignore
+    expect(await runTool("application_office_approve", { app_no: sub.app_no, note: "দখল সরেজমিনে যাচাই" }, as(unionLand))).toMatchObject({ approved: "union_land", next: "ac_land" }); // prettier-ignore
+    await expect(runTool("application_hearing", { app_no: sub.app_no }, as(subReg))).rejects.toMatchObject({ status: 403 }); // prettier-ignore
+
+    const heard = (await runTool("application_hearing", { app_no: sub.app_no }, as(acLand))) as { status: string; hearing_on: string }; // prettier-ignore
     expect(heard.status).toBe("hearing");
     const [sms] = await sql<{ n: number }[]>`select count(*)::int as n from sms_log where body_bn like ${`%${sub.app_no}%`}`; // prettier-ignore
     expect(sms!.n).toBe(2); // seller and buyer got the hearing notice
 
-    const approved = (await runTool("application_decide", { app_no: sub.app_no, decision: "approve" }, as(officer))) as { status: string }; // prettier-ignore
+    const approved = (await runTool("application_decide", { app_no: sub.app_no, decision: "approve" }, as(acLand))) as { status: string }; // prettier-ignore
     expect(approved.status).toBe("final_payment_due");
     // Approval alone does not move shares: the DCR fee is still due.
     expect((await jomiCheck({ mouza: "Nayapara", dag_no: 145 })).holders.some((h) => h.owner_id === OWNER.JAMAL)).toBe(false); // prettier-ignore
@@ -79,7 +105,8 @@ describe("G9 mutation", () => {
     // The old sealed report is genuine but superseded; the new khatian verifies green.
     expect((await verifySeal(seal.code)).overall).toBe("amber");
     const app = (await getApplication(citizen, sub.app_no))!;
-    expect(app.events.map((e) => e.action)).toEqual(["submitted", "paid", "hearing", "approved", "paid", "document_issued"]); // prettier-ignore
+    expect(app.details.approvals!.map((x) => x.office)).toEqual(["sub_registrar", "union_land", "ac_land"]); // prettier-ignore
+    expect(app.events.map((e) => e.action)).toEqual(["submitted", "paid", "office_approved", "office_approved", "hearing", "approved", "paid", "document_issued"]); // prettier-ignore
     const doc = await verifyDocument(app.documents[0]!.code);
     expect(doc.overall).toBe("green");
     expect(doc.payload).toMatchObject({ kind: "mutation_khatian", owners: [{ name_en: "Jamal Mia", share_dec: 10 }] }); // prettier-ignore

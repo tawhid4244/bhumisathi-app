@@ -4,6 +4,7 @@ import { PAYMENT_METHODS } from "../adapters/payment";
 import {
   cancelApplication,
   decideApplication,
+  officeApprove,
   getApplication,
   markNotificationsRead,
   myApplications,
@@ -350,9 +351,28 @@ export const applicationInboxTool = defineTool({
       sla: z.enum(["green", "amber", "red"]),
       days_left: z.number().nullable(),
       can_hear: z.boolean(),
+      stage: z.enum(["sub_registrar", "union_land", "ac_land"]).nullable(),
+      approvals: z.array(
+        z.object({ office: z.string(), at: z.string(), by_bn: z.string(), note: z.string().nullable() }), // prettier-ignore
+      ),
     }),
   ),
   handler: async (_i, ctx) => officeInbox(who(ctx)),
+});
+
+// Steps 1–2 of the three-office chain for a mutation (Sub-Registrar, then Union Land Office).
+export const applicationOfficeApproveTool = defineTool({
+  name: "application_office_approve",
+  kind: "write",
+  access: "officer",
+  hiddenFromAgent: true,
+  description: {
+    bn: "নামজারির ধাপ ১ (সাব-রেজিস্ট্রার: দলিল যাচাই) বা ধাপ ২ (ইউনিয়ন ভূমি অফিস: দখল ও ভূমি কর যাচাই) অনুমোদন।",
+    en: "Approves mutation step 1 (Sub-Registrar: deed check) or step 2 (Union Land Office: possession and land tax).",
+  },
+  input: z.object({ app_no: appNo, note: z.string().trim().max(500).optional() }),
+  output: z.object({ app_no: z.string(), approved: z.string(), next: z.string() }),
+  handler: async (i, ctx) => officeApprove(who(ctx), i.app_no, i.note),
 });
 
 export const applicationDecideTool = defineTool({
@@ -457,6 +477,7 @@ export const APPLICATION_TOOLS = [
   applicationCancelTool,
   applicationInboxTool,
   applicationDecideTool,
+  applicationOfficeApproveTool,
   documentVerifyTool,
   documentQrTool,
   notificationsTool,

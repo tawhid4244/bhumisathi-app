@@ -6,6 +6,8 @@ const EMAIL: Record<keyof typeof AUTH, string> = {
   citizen: "citizen@demo.bhumisathi.test",
   citizen2: "citizen2@demo.bhumisathi.test",
   officer: "officer@demo.bhumisathi.test",
+  unionland: "unionland@demo.bhumisathi.test",
+  acland: "acland@demo.bhumisathi.test",
   admin: "admin@demo.bhumisathi.test",
 };
 

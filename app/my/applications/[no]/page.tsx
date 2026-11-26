@@ -6,6 +6,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { T } from "@/components/i18n/LangProvider";
 import { DecideButtons, PayPanel, PrintButton } from "@/components/services/Actions";
 import { StatusBadge, Stepper } from "@/components/services/Status";
+import { OfficeChain } from "@/components/services/OfficeChain";
+import { nextOffice } from "@/lib/auth/offices";
 import { METHOD_LABEL, type PaymentMethod } from "@/lib/adapters/payment";
 import { requirePageRole } from "@/lib/auth/guard";
 import { allowed } from "@/lib/auth/roles";
@@ -80,6 +82,26 @@ async function Content({ params }: { params: Promise<{ no: string }> }) {
           <div className="mt-4">
             <Stepper type={app.type} status={app.status} />
           </div>
+          {app.type === "mutation" && app.status !== "payment_due" && app.status !== "cancelled" ? (
+            <div className="mt-4 space-y-2">
+              <p className="font-semibold">
+                <T
+                  bn="তিন অফিসের অনুমোদন — কোনো ধাপ বাদ দেওয়া যায় না"
+                  en="Three-office approval — no step can be skipped"
+                />
+              </p>
+              <OfficeChain
+                approvals={d.approvals ?? []}
+                done={app.status === "completed" || app.status === "final_payment_due"}
+              />
+              <p className="rounded-lg bg-green-50 p-3 text-sm" data-testid="no-dalal">
+                <T
+                  bn="🛡️ দালালের দরকার নেই: ফি অনলাইনে নির্ধারিত, প্রতিটি ধাপ আপনি এখানেই দেখছেন, আর কোনো অফিস নিজের পালার আগে কাজ করতে পারে না। কেউ টাকা চাইলে অভিযোগ করুন (/complaints)।"
+                  en="🛡️ No middleman needed: fees are fixed and paid online, you see every step here, and no office can act before its turn. If anyone asks for money, file a complaint (/complaints)."
+                />
+              </p>
+            </div>
+          ) : null}
           {app.hearing ? (
             <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm" data-testid="hearing">
               <T
@@ -140,7 +162,8 @@ async function Content({ params }: { params: Promise<{ no: string }> }) {
             <DecideButtons
               appNo={app.app_no}
               type={app.type}
-              canHear={!!def.hearing && app.status === "in_review"}
+              canHear={!!def.hearing && app.status === "in_review" && (app.type !== "mutation" || nextOffice(d.approvals) === "ac_land")} // prettier-ignore
+              stage={app.type === "mutation" ? nextOffice(d.approvals) : null}
             />
           </section>
         ) : null}

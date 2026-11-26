@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "@/lib/adapters/payment";
+import type { Office } from "@/lib/auth/offices";
 import { APPLICATION_TYPES, type ApplicationTypeId } from "@/lib/services/catalog";
 import { T, useLang, useNum } from "../i18n/LangProvider";
 
@@ -132,10 +133,13 @@ export function DecideButtons({
   appNo,
   type = "certified_copy",
   canHear = false,
+  stage = null,
 }: {
   appNo: string;
   type?: ApplicationTypeId;
   canHear?: boolean;
+  /** Mutation: whose turn it is. Steps 1–2 forward to the next office instead of deciding. */
+  stage?: Office | null;
 }) {
   const { t } = useLang();
   const router = useRouter();
@@ -156,18 +160,24 @@ export function DecideButtons({
   }
   const decide = (decision: "approve" | "reject") =>
     call("application_decide", { app_no: appNo, decision, note: note.trim() || undefined });
+  const forward = stage === "sub_registrar" || stage === "union_land";
 
   return (
     <div>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={() => (resolveNeedsNote ? setOpen(open === "approve" ? null : "approve") : decide("approve"))} // prettier-ignore
+          onClick={() => forward ? call("application_office_approve", { app_no: appNo }) : resolveNeedsNote ? setOpen(open === "approve" ? null : "approve") : decide("approve")} // prettier-ignore
           disabled={busy}
           aria-expanded={resolveNeedsNote ? open === "approve" : undefined}
+          data-testid={forward ? "office-approve" : undefined}
           className="min-h-11 rounded-lg bg-verdict-green px-4 font-semibold text-white disabled:opacity-60"
         >
-          <T bn={def.approve_bn} en={def.approve_en} />
+          {forward ? (
+            <T bn="✓ যাচাই সম্পন্ন — পরের অফিসে পাঠান" en="✓ Checked — send to the next office" />
+          ) : (
+            <T bn={def.approve_bn} en={def.approve_en} />
+          )}
         </button>
         {canHear ? (
           <button
