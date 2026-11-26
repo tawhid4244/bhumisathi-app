@@ -40,15 +40,21 @@ export async function login(emailRaw: string, password: string): Promise<LoginRe
     return { ok: false, reason: u.failed_logins + 1 >= MAX_FAILED_LOGINS ? "locked" : "invalid" };
   }
   await sql`update users set failed_logins = 0, locked_until = null where id = ${u.id}`;
-  const token = randomBytes(32).toString("base64url");
-  await sql`
-    insert into sessions (token_hash, user_id, expires_at)
-    values (${sha256(token)}, ${u.id}, now() + make_interval(hours => ${SESSION_HOURS}))`;
+  const token = await openSession(u.id);
   return {
     ok: true,
     token,
     user: { id: u.id, email: u.email, name_bn: u.name_bn, role: u.role, owner_id: u.owner_id },
   };
+}
+
+/** A new session for this user; returns the cookie token (only its hash is stored). */
+export async function openSession(userId: string): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await getSql()`
+    insert into sessions (token_hash, user_id, expires_at)
+    values (${sha256(token)}, ${userId}, now() + make_interval(hours => ${SESSION_HOURS}))`;
+  return token;
 }
 
 export async function userFromToken(token: string | undefined | null): Promise<SessionUser | null> {

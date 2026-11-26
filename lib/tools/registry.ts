@@ -16,6 +16,7 @@ import { warishComputeTool } from "./warish-tools";
 import { APPLICATION_TOOLS } from "./application-tools";
 import { docsSettingsUpdateTool } from "./docs-tools";
 import { allowed, type SessionUser } from "../auth/roles";
+import { isJudgeDemo } from "../auth/demo-accounts";
 import { appendAudit } from "../engines/audit";
 import { resolveDag } from "../engines/ledger";
 import type { AuditSpec, ToolContext, ToolDefinition } from "./types";
@@ -93,7 +94,9 @@ export async function runTool(
 ): Promise<unknown> {
   const tool = registry.find((t) => t.name === name);
   if (!tool) throw new UnknownToolError(name);
-  if (!ctx.system && !canUse(tool, ctx.user)) {
+  // The judges' one-click admin may look at everything but not change admin settings.
+  const judgeBlocked = tool.kind === "write" && tool.access === "admin" && isJudgeDemo(ctx.user);
+  if (!ctx.system && (judgeBlocked || !canUse(tool, ctx.user))) {
     // A refused attempt to change the ledger is itself worth recording.
     if (tool.kind === "write") await audit(ctx, { action: "denied", detail: { tool: name } });
     throw new AccessDeniedError(name, ctx.user !== null);

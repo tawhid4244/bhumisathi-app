@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { requireRole } from "@/lib/auth/guard";
+import { isJudgeDemo } from "@/lib/auth/demo-accounts";
+import { FORBIDDEN, requireRole } from "@/lib/auth/guard";
 import { appendAudit } from "@/lib/engines/audit";
 import { unlockAccount } from "@/lib/engines/office";
 
@@ -8,6 +9,7 @@ import { unlockAccount } from "@/lib/engines/office";
 export async function POST(request: Request) {
   const { user, deny } = await requireRole("admin");
   if (deny) return deny;
+  if (isJudgeDemo(user)) return FORBIDDEN();
   const parsed = z.object({ email: z.string().trim().email().max(200) }).safeParse(await request.json().catch(() => null)); // prettier-ignore
   if (!parsed.success) {
     return Response.json(

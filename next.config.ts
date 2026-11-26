@@ -38,6 +38,21 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // The standard judge routes from the Congress guide (§10.8) point at the matching pages.
+  async redirects() {
+    const to = (source: string, destination: string) => ({ source, destination, permanent: false });
+    return [
+      to("/demo-user", "/demo/citizen"),
+      to("/demo-officer", "/demo/sub-registrar"),
+      to("/demo-admin", "/demo/admin"),
+      to("/app", "/"),
+      to("/architecture", "/docs#architecture"),
+      to("/security", "/docs#security"),
+      to("/data", "/docs#data"),
+      to("/presentation", "/docs#problem"),
+      to("/pitchdeck", "/docs#problem"),
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

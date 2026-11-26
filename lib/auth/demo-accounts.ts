@@ -8,5 +8,17 @@ export const DEMO_USERS: { email: string; name_bn: string; role: Role; owner_id?
   { email: "citizen@demo.bhumisathi.test", name_bn: "আনোয়ার হোসেন (ডেমো নাগরিক)", role: "citizen", owner_id: 20 }, // prettier-ignore
   { email: "citizen2@demo.bhumisathi.test", name_bn: "কামরুল হাসান (ডেমো নাগরিক ২)", role: "citizen" }, // prettier-ignore
   { email: "officer@demo.bhumisathi.test", name_bn: "সাব-রেজিস্ট্রার (ডেমো কর্মকর্তা)", role: "officer" }, // prettier-ignore
+  // The three offices that must all approve an ownership change (lib/auth/offices.ts).
+  { email: "unionland@demo.bhumisathi.test", name_bn: "ইউনিয়ন ভূমি সহকারী কর্মকর্তা (ডেমো)", role: "officer" }, // prettier-ignore
+  { email: "acland@demo.bhumisathi.test", name_bn: "সহকারী কমিশনার (ভূমি) (ডেমো)", role: "officer" }, // prettier-ignore
   { email: "admin@demo.bhumisathi.test", name_bn: "ডেমো প্রশাসক", role: "admin" },
+  // One-click admin for judges (/demo/admin): can look at everything, cannot switch /docs off or
+  // unlock accounts (see isJudgeDemo).
+  { email: "judge-admin@demo.bhumisathi.test", name_bn: "বিচারক (ডেমো প্রশাসক)", role: "admin" }, // prettier-ignore
 ];
+
+export const JUDGE_ADMIN_EMAIL = "judge-admin@demo.bhumisathi.test";
+
+/** The judges' one-click admin: read-mostly, so a visitor cannot take the demo offline. */
+export const isJudgeDemo = (user: { email: string } | null | undefined) =>
+  user?.email === JUDGE_ADMIN_EMAIL;

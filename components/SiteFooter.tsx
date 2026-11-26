@@ -45,18 +45,22 @@ export function SiteFooter() {
             <T bn="আরও" en="More" />
           </p>
           <ul className="space-y-1 text-sm text-white/85">
-            {[...SERVICES.slice(6), { href: "/judge", bn: "জাজ মোড", en: "Judge mode" }].map(
-              (s) => (
-                <li key={s.href}>
-                  <Link
-                    href={s.href}
-                    className="inline-flex min-h-8 items-center hover:text-white hover:underline"
-                  >
-                    <T bn={s.bn} en={s.en} />
-                  </Link>
-                </li>
-              ),
-            )}
+            {[
+              ...SERVICES.slice(6),
+              { href: "/judge", bn: "জাজ মোড", en: "Judge mode" },
+              { href: "/demo", bn: "এক ক্লিকে ডেমো", en: "One-click demo" },
+              { href: "/docs", bn: "ডকুমেন্টেশন", en: "Docs" },
+              { href: "/audit", bn: "অডিট রিপোর্ট", en: "Audit report" },
+            ].map((s) => (
+              <li key={s.href}>
+                <Link
+                  href={s.href}
+                  className="inline-flex min-h-8 items-center hover:text-white hover:underline"
+                >
+                  <T bn={s.bn} en={s.en} />
+                </Link>
+              </li>
+            ))}
           </ul>
         </nav>
       </div>
