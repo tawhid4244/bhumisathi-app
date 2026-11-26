@@ -37,7 +37,7 @@ async function fakeVoice(page: Page, transcript: string | null, error?: string) 
         value: {
           speak: (u: { text: string }) => (w.__spoken as string[]).push(u.text),
           cancel: () => {},
-          getVoices: () => [],
+          getVoices: () => [{ lang: "bn-BD", name: "Fake Bangla" }],
         },
       });
     },
@@ -61,7 +61,7 @@ test("G8 voice: Sathi reads the dag number back, then checks it and speaks the a
   const card = page.getByTestId("readback-card");
   await expect(card).toContainText("আপনি কি ১৪৫ নম্বর দাগ বলেছেন? ঠিক আছে?");
   await expect(card).toContainText("১৪৫ নম্বর দাগের জমি কেনা নিরাপদ কিনা দেখাও");
-  expect(await spoken(page)).toContain("আপনি কি ১৪৫ নম্বর দাগ বলেছেন? ঠিক আছে?");
+  await expect.poll(() => spoken(page)).toContain("আপনি কি ১৪৫ নম্বর দাগ বলেছেন? ঠিক আছে?");
   expect(await page.evaluate(() => (window as unknown as { __recLang: string }).__recLang)).toBe("bn-BD"); // prettier-ignore
   // Nothing has been sent yet.
   await expect(page.locator('[data-role="assistant"]')).toHaveCount(0);
@@ -104,11 +104,15 @@ test("microphone blocked → a clear message, typing still works", async ({ page
   await expect(page.locator('[data-role="assistant"]').last()).toContainText("সবুজ");
 });
 
-test("browser without speech recognition → no mic button, typed chat only", async ({ page }) => {
+test("browser that can neither recognise nor record speech → no mic, typed chat only", async ({
+  page,
+}) => {
+  // (A browser that can record but not recognise still gets a mic: see voice-plus.spec.ts.)
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     delete w.webkitSpeechRecognition;
     delete w.SpeechRecognition;
+    delete w.MediaRecorder;
   });
   await page.goto("/chat");
   await expect(page.getByRole("button", { name: "পাঠান" })).toBeVisible();

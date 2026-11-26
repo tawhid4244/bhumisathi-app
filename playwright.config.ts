@@ -53,6 +53,11 @@ export default defineConfig({
         reuseExistingServer: !process.env.CI,
         timeout: 180_000,
         // Browser tests use the scripted mock model: no API key, no cost, same answers every run.
-        env: { AI_PROVIDER: "mock", EMBEDDING_PROVIDER: "none", LOGIN_RATE_PER_MINUTE: "60" },
+        env: {
+          AI_PROVIDER: "mock",
+          EMBEDDING_PROVIDER: "none",
+          LOGIN_RATE_PER_MINUTE: "60",
+          AGENT_RATE_PER_MINUTE: "200",
+        },
       },
 });

@@ -32,6 +32,14 @@ export const STR = {
     listen: "শুনুন",
     micDenied: "মাইক্রোফোন চালু করতে ব্রাউজারে অনুমতি দিন। টাইপ করেও প্রশ্ন করতে পারেন।",
     micError: "কথা বোঝা যায়নি। আবার চেষ্টা করুন বা টাইপ করুন।",
+    transcribing: "বুঝে নিচ্ছি…",
+    heardNothing: "কিছু শোনা যায়নি। মাইকে চাপ দিয়ে আবার বলুন।",
+    handsFree: "কথোপকথন মোড",
+    handsFreeHelp: 'চালু থাকলে সাথীর উত্তর শেষ হলেই মাইক আবার খুলবে। থামাতে বলুন "থামো"।',
+    sayYesNo: '"হ্যাঁ" বা "না" বলুন।',
+    noBanglaVoice: "এই ফোনে বাংলা কণ্ঠস্বর নেই, তাই উত্তর পড়ে শোনানো যাচ্ছে না — লেখাটি দেখুন।",
+    bigMic: "বলে জিজ্ঞাসা করুন",
+    sayAgain: "ঠিক আছে, আবার বলুন।",
   },
   en: {
     intro: "Ask anything about land. Sathi checks the records and cites the law.",
@@ -62,6 +70,15 @@ export const STR = {
     listen: "Listen",
     micDenied: "Allow microphone access in your browser, or type your question.",
     micError: "Could not understand. Try again or type.",
+    transcribing: "Understanding…",
+    heardNothing: "Nothing was heard. Tap the mic and speak again.",
+    handsFree: "Conversation mode",
+    handsFreeHelp: 'When on, the mic opens again after Sathi answers. Say "stop" to end.',
+    sayYesNo: 'Please say "yes" or "no".',
+    noBanglaVoice:
+      "This device has no Bangla voice, so answers are not read aloud — please read the text.",
+    bigMic: "Ask by speaking",
+    sayAgain: "All right, please say it again.",
   },
 } as const;
 

@@ -102,18 +102,26 @@ export function canSpeak(): boolean {
 }
 
 /** Speak text with a Bangla voice if the device has one (otherwise the default voice). */
-export function speak(text: string, lang: VoiceLang): void {
-  if (!canSpeak() || !text) return;
+export function speak(text: string, lang: VoiceLang, onEnd?: () => void): void {
+  if (!canSpeak() || !text) return void onEnd?.();
   const synth = window.speechSynthesis;
   synth.cancel(); // never talk over the previous answer
   const u = new SpeechSynthesisUtterance(speakable(text));
   const code = lang === "bn" ? "bn-BD" : "en-US";
   u.lang = code;
+  u.rate = 0.92; // a little slower: clearer for older and first-time listeners
+  if (onEnd) u.onend = () => onEnd();
   const voices = synth.getVoices();
   const match =
     voices.find((v) => v.lang === code) ??
     voices.find((v) => v.lang.toLowerCase().startsWith(lang));
-  if (match) u.voice = match;
+  if (match) {
+    try {
+      u.voice = match;
+    } catch {
+      // some engines only accept their own voice objects: keep the language, skip the voice
+    }
+  }
   synth.speak(u);
 }
 

@@ -73,7 +73,13 @@ scenario built so far passes. All data is synthetic.
 
 - Officer registers Rahim → Jamal, 10 dec on dag 145 (deed 5001/2026); a mutation case opens.
 - Citizen applies for mutation with the deed number → fee Tk 70 (court 20 + notice 50, sandbox).
-- AC Land calls a hearing (notice SMS to both parties, mock) → approves → DCR fee Tk 1,100 due.
+- Three offices approve in a fixed order (no step can be skipped; each office sees the case only on
+  its turn; the citizen sees every step and a "no middleman needed" note):
+  1. Sub-Registrar (`/demo/sub-registrar`) confirms the deed → forwards.
+  2. Union Land Office (`/demo/union-land`) confirms possession; the seller's land tax must be paid
+     (checked against the land-tax records) → forwards.
+  3. AC Land (`/demo/ac-land`) calls a hearing (notice SMS to both parties, mock) → final order →
+     DCR fee Tk 1,100 due.
 - Citizen pays → `approve_mutation()` moves the shares in one locked transaction: Rahim 20 → 10,
   Jamal gets a new BS khatian with 10 dec; ledger version bumps; signed "mutation khatian" issued.
 - Jomi Check for 145 lists Jamal; a sealed report from before the sale verifies amber (superseded).
