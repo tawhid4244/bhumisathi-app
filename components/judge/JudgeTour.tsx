@@ -1,5 +1,6 @@
 "use client";
 
+import { JUDGE_TOTAL } from "@/lib/demo/judge-total";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JudgeCard } from "@/lib/demo/judge";
@@ -10,7 +11,7 @@ import { VerdictIcon } from "../VerdictIcon";
 // its caption and result in the visitor's language. It moves on by itself (about 3 minutes in
 // all) or with the "next step" button.
 
-const TOTAL = 9;
+const TOTAL = JUDGE_TOTAL;
 const AUTO_MS = 18_000;
 const SCENARIO: Record<string, { bn: string; en: string }> = {
   শুরু: { bn: "শুরু", en: "Start" },

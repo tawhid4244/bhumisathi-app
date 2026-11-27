@@ -5,6 +5,7 @@ import { upsertUser } from "@/lib/auth/session";
 import { verifyAuditChain } from "@/lib/engines/audit";
 import { listAccounts, officeSummary, recentAudit } from "@/lib/engines/office";
 import { JUDGE_STEPS, runJudgeStep } from "@/lib/demo/judge";
+import { JUDGE_TOTAL } from "@/lib/demo/judge-total";
 import { closeSql, getSql } from "@/lib/sql";
 
 // Task 18: judge mode runs G1 → G3 → G8 → G2 → G7 end to end; the office view hides identities.
@@ -29,7 +30,7 @@ afterAll(async () => {
 
 describe("judge mode tour", () => {
   it("has ten fixed steps that tell the six stories with the expected outcomes", async () => {
-    expect(JUDGE_STEPS).toHaveLength(10);
+    expect(JUDGE_STEPS).toHaveLength(JUDGE_TOTAL); // the tour UI counts the same number
     const cards = [];
     for (let i = 0; i < JUDGE_STEPS.length; i++) cards.push(await runJudgeStep(i));
     expect(cards.map((c) => c.scenario)).toEqual(["শুরু", "G1", "G1", "G1", "G9", "G3", "G8", "G2", "G7", "G7"]); // prettier-ignore
