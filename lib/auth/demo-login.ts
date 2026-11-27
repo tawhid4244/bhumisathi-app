@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { getSql } from "../sql";
 import { DEMO_USERS, JUDGE_ADMIN_EMAIL } from "./demo-accounts";
 import { hashPassword } from "./password";
+import type { SessionUser } from "./roles";
 import { openSession } from "./session";
 
 // One-click demo access for judges (guide §10.7: login-blocked submissions lose points).
@@ -24,16 +25,26 @@ export const isPersona = (s: string): s is Persona => Object.hasOwn(DEMO_PERSONA
  */
 export async function demoLogin(who: Persona): Promise<{ token: string; next: string }> {
   const { email, next } = DEMO_PERSONAS[who];
+  const user = await ensureDemoAccount(email);
+  return { token: await openSession(user.id), next };
+}
+
+/**
+ * The demo account with this email (one of DEMO_USERS), created on first use with a random
+ * password nobody knows, so the demo works on a fresh database without a setup step.
+ */
+export async function ensureDemoAccount(email: string): Promise<SessionUser> {
+  const spec = DEMO_USERS.find((d) => d.email === email);
+  if (!spec) throw new Error(`Not a demo account: ${email}`);
   const sql = getSql();
-  let [u] = await sql<{ id: string }[]>`select id from users where email = ${email}`;
+  let [u] = await sql<SessionUser[]>`select id, email, name_bn, role, owner_id from users where email = ${email}`; // prettier-ignore
   if (!u) {
-    const spec = DEMO_USERS.find((d) => d.email === email)!;
     const hash = await hashPassword(randomBytes(24).toString("base64url"));
-    [u] = await sql<{ id: string }[]>`
+    [u] = await sql<SessionUser[]>`
       insert into users (email, name_bn, role, password_hash, owner_id)
       values (${email}, ${spec.name_bn}, ${spec.role}, ${hash}, ${spec.owner_id ?? null})
       on conflict (email) do update set email = excluded.email
-      returning id`;
+      returning id, email, name_bn, role, owner_id`;
   }
-  return { token: await openSession(u!.id), next };
+  return u!;
 }

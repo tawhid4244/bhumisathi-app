@@ -6,8 +6,10 @@ import { AUTH, SIGNED_OUT } from "./auth-files";
 test.describe("judge mode", () => {
   test.use({ storageState: SIGNED_OUT });
 
-  test("home → Judge mode walks G1 → G3 → G8 → G2 → G7 with Bangla captions", async ({ page }) => {
-    test.setTimeout(120_000);
+  test("home → Judge mode walks G1 → G9 → G3 → G8 → G2 → G7 with Bangla captions", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000); // ten steps; G9 alone makes eight writes
     await page.goto("/");
     await page
       .getByRole("main")
@@ -22,6 +24,7 @@ test.describe("judge mode", () => {
       ["G1", "green"],
       ["G1", "red"],
       ["G1", "green"],
+      ["G9", "green"],
       ["G3", "amber"],
       ["G8", "red"],
       ["G2", "green"],

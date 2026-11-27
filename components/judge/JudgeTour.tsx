@@ -17,6 +17,7 @@ const SCENARIO: Record<string, { bn: string; en: string }> = {
   G1: { bn: "দুইবার বিক্রি আটকানো", en: "Double sale blocked" },
   G3: { bn: "দলিল পড়া", en: "Deed reading" },
   G8: { bn: "সাথী এআই", en: "Sathi AI" },
+  G9: { bn: "তিন অফিসে নামজারি", en: "Three-office mutation" },
   G2: { bn: "ওয়ারিশ", en: "Inheritance" },
   G7: { bn: "সিলযুক্ত রিপোর্ট", en: "Sealed report" },
 };

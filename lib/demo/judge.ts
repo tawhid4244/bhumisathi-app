@@ -5,13 +5,14 @@ import { runAgent } from "../ai/agent";
 import { describeWithNames } from "../ai/describe";
 import { knownNames } from "../ai/pii";
 import { getProvider } from "../ai/provider";
+import { ensureDemoAccount } from "../auth/demo-login";
 import type { SessionUser } from "../auth/roles";
 import { runTool, SYSTEM } from "../tools/registry";
 import { getSql } from "../sql";
 import { seed } from "../../scripts/seed";
 import { OWNER } from "../../scripts/seed-data";
 
-// Judge mode: a ~3-minute guided tour G1 → G3 → G8 → G2 → G7 on the synthetic world.
+// Judge mode: a ~3-minute guided tour G1 → G9 → G3 → G8 → G2 → G7 on the synthetic world.
 //
 // Security: the browser only sends a step NUMBER. Every action below is fixed in this file
 // (fixed dags, people and areas), so judge mode cannot be used to do anything else, and the
@@ -26,7 +27,7 @@ const DEMO_OFFICER: SessionUser = {
 };
 
 export interface JudgeCard {
-  scenario: "শুরু" | "G1" | "G3" | "G8" | "G2" | "G7";
+  scenario: "শুরু" | "G1" | "G9" | "G3" | "G8" | "G2" | "G7";
   title_bn: string;
   title_en: string;
   caption_bn: string;
@@ -48,8 +49,9 @@ type Report = { verdict: "red" | "amber" | "green"; verdict_bn: string; reasons:
 type Verify = { overall: "red" | "amber" | "green"; overall_bn: string; overall_en: string; lights: Record<string, { ok: boolean; bn: string; en: string }> }; // prettier-ignore
 const lightLines = (v: Verify, en: boolean) => [en ? v.overall_en : v.overall_bn, ...Object.values(v.lights).map((l) => `${l.ok ? "✓" : "✗"} ${en ? l.en : l.bn}`)]; // prettier-ignore
 
-/** State carried between steps (the seal code for G7). Kept per server instance. */
+/** State carried between steps (the honest sale's deed for G9, the seal code for G7). */
 let lastSealCode: string | null = null;
+let lastSaleRef: string | null = null;
 
 const officer = { user: DEMO_OFFICER };
 const visitor = { user: null };
@@ -62,6 +64,7 @@ export const JUDGE_STEPS: ((
   async (sql) => {
     await seed(sql);
     lastSealCode = null;
+    lastSaleRef = null;
     return {
       scenario: "শুরু",
       title_bn: "ডেমো নতুন করে শুরু",
@@ -105,6 +108,7 @@ export const JUDGE_STEPS: ((
   // G1 step 3: the honest sale
   async () => {
     const r = (await runTool("register_sale", { ...N145, seller_id: OWNER.RAHIM, buyer_id: OWNER.JAMAL, area_dec: 10 }, officer)) as Register; // prettier-ignore
+    if (r.ok && r.ref) lastSaleRef = r.ref;
     return {
       scenario: "G1",
       title_bn: "বৈধ বিক্রি",
@@ -114,6 +118,35 @@ export const JUDGE_STEPS: ((
       verdict: r.ok ? "green" : "red",
       lines: [r.ok ? `দলিল ${r.ref} · নামজারি ${r.mutation_case ?? ""}` : (r.reason_bn ?? "")],
       lines_en: [r.ok ? `Deed ${r.ref} · mutation ${r.mutation_case ?? ""}` : (r.reason_en ?? "")],
+    };
+  },
+  // G9: the buyer's mutation passes the three offices in turn — nothing left for a middleman
+  async () => {
+    if (!lastSaleRef) {
+      const r = (await runTool("register_sale", { ...N145, seller_id: OWNER.RAHIM, buyer_id: OWNER.JAMAL, area_dec: 10 }, officer)) as Register; // prettier-ignore
+      lastSaleRef = r.ref ?? null;
+    }
+    const [citizen, subReg, union, acLand] = await Promise.all(
+      ["citizen", "officer", "unionland", "acland"].map((n) => ensureDemoAccount(`${n}@demo.bhumisathi.test`)), // prettier-ignore
+    );
+    const as = (user: SessionUser) => ({ user });
+    const app = (await runTool("application_submit", { type: "mutation", details: { deed_no: lastSaleRef } }, as(citizen!))) as { app_no: string }; // prettier-ignore
+    await runTool("application_pay", { app_no: app.app_no, method: "bkash" }, as(citizen!));
+    await runTool("application_office_approve", { app_no: app.app_no, note: "দলিল নিবন্ধন বইয়ের সাথে মিলেছে" }, as(subReg!)); // prettier-ignore
+    await runTool("application_office_approve", { app_no: app.app_no, note: "সরেজমিনে দখল যাচাই; কর পরিশোধিত" }, as(union!)); // prettier-ignore
+    const heard = (await runTool("application_hearing", { app_no: app.app_no }, as(acLand!))) as { hearing_on: string }; // prettier-ignore
+    await runTool("application_decide", { app_no: app.app_no, decision: "approve" }, as(acLand!));
+    const paid = (await runTool("application_pay", { app_no: app.app_no, method: "nagad" }, as(citizen!))) as { status: string }; // prettier-ignore
+    return {
+      scenario: "G9",
+      title_bn: "নামজারি — তিন অফিস, কোনো দালাল নেই",
+      title_en: "Mutation — three offices, no middleman",
+      caption_bn: "ক্রেতা অনলাইনে নামজারির আবেদন করলেন। তিন অফিস ক্রম অনুযায়ী অনুমোদন দিল; কেউ নিজের পালার আগে কাজ করতে পারে না, আর প্রতিটি ধাপ নাগরিক নিজেই দেখেন। ফি নির্ধারিত, অনলাইনে।", // prettier-ignore
+      caption_en: "The buyer applied online. Three offices approved in turn; none can act early, and the citizen sees every step. Fixed fees, paid online.", // prettier-ignore
+      verdict: paid.status === "completed" ? "green" : "amber",
+      lines: [`আবেদন ${app.app_no}`, "✓ ধাপ ১ — সাব-রেজিস্ট্রার: দলিল যাচাই", "✓ ধাপ ২ — ইউনিয়ন ভূমি অফিস: দখল ও ভূমি কর যাচাই", `✓ ধাপ ৩ — এসি ল্যান্ড: শুনানি ${bn(heard.hearing_on)} ও চূড়ান্ত আদেশ`, "✓ ডিসিআর ফি পরিশোধ — নতুন খতিয়ান জারি"], // prettier-ignore
+      lines_en: [`Application ${app.app_no}`, "✓ Step 1 — Sub-Registrar: deed checked", "✓ Step 2 — Union Land Office: possession and land tax checked", `✓ Step 3 — AC Land: hearing ${heard.hearing_on} and final order`, "✓ DCR fee paid — new khatian issued"], // prettier-ignore
+      link: { href: "/district", label_bn: "জেলা ড্যাশবোর্ডে দেখুন", label_en: "See it on the district dashboard" }, // prettier-ignore
     };
   },
   // G3: deed reader

@@ -28,16 +28,18 @@ afterAll(async () => {
 });
 
 describe("judge mode tour", () => {
-  it("has nine fixed steps that tell the five stories with the expected outcomes", async () => {
-    expect(JUDGE_STEPS).toHaveLength(9);
+  it("has ten fixed steps that tell the six stories with the expected outcomes", async () => {
+    expect(JUDGE_STEPS).toHaveLength(10);
     const cards = [];
     for (let i = 0; i < JUDGE_STEPS.length; i++) cards.push(await runJudgeStep(i));
-    expect(cards.map((c) => c.scenario)).toEqual(["শুরু", "G1", "G1", "G1", "G3", "G8", "G2", "G7", "G7"]); // prettier-ignore
-    expect(cards.map((c) => c.verdict ?? null)).toEqual([null, "green", "red", "green", "amber", "red", "green", "green", "amber"]); // prettier-ignore
+    expect(cards.map((c) => c.scenario)).toEqual(["শুরু", "G1", "G1", "G1", "G9", "G3", "G8", "G2", "G7", "G7"]); // prettier-ignore
+    expect(cards.map((c) => c.verdict ?? null)).toEqual([null, "green", "red", "green", "green", "amber", "red", "green", "green", "amber"]); // prettier-ignore
     expect(cards[2]!.lines[0]).toMatch(/১০/); // only 10 sellable
     // G8 runs after G1: Sathi finds nothing left to sell on dag 145, the same verdict as /check.
-    expect(cards[6]!.lines).toHaveLength(4); // wife, two sons, daughter
-    expect(cards[7]!.qr_svg).toContain("<svg");
+    // G9: the honest sale's buyer gets through all three offices to a new khatian.
+    expect(cards[4]!.lines.filter((l) => l.startsWith("✓"))).toHaveLength(4);
+    expect(cards[7]!.lines).toHaveLength(4); // wife, two sons, daughter
+    expect(cards[8]!.qr_svg).toContain("<svg");
     for (const c of cards) expect(c.caption_bn.length).toBeGreaterThan(20);
     // Every scripted write went through the audit log, and the chain holds.
     const writes =
