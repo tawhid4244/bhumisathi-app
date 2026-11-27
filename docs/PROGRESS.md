@@ -22,6 +22,29 @@ Update at the end of every task and at the end of every session. Newest entry fi
 
 ## Entries
 
+### 2026-11-27/28 — Finals build (docs/FINALS_PLAN.md)
+- Done, all tested and live:
+  - Judge access: `/demo` one-click accounts (created by the app on first use), guide routes
+    (`/demo-user`, `/demo-admin`, `/architecture`…), `/audit` with live checks; judges' admin cannot
+    change admin settings.
+  - Three-office mutation: Sub-Registrar → Union Land Office (seller's land tax checked) → AC Land;
+    office desks `unionland@` / `acland@demo.bhumisathi.test`; approvals in the application's details
+    JSON (no migration). Judge mode has a G9 step for it (10 steps; `lib/demo/judge-total.ts`).
+  - Voice: server speech-to-text (Gemini Flash-Lite) where the browser cannot recognise speech;
+    conversation mode; spoken yes/no to the read-back; TTS slot (`GOOGLE_TTS_API_KEY`).
+  - Pilot district Manikganj / Saturia: 4 unions, mouzas Sonatola and Bilpara added (existing world
+    unchanged), `/district` live dashboard. Live demo data reset to the new seed.
+  - MCP over Streamable HTTP (`/api/mcp`); `title_graph` knowledge-graph tool (11 MCP tools).
+- Tests: `npm run check` green (333); Playwright 239–240 green (a G6 flake fixed: the big mic is now
+  in the first paint, so suggestions do not move after hydration).
+- Known issues / waiting on the team:
+  - `npm run cloud:migrate` (0009 docs_settings) — blocked for the agent; until run, the `/docs`
+    on/off switch cannot save (the page stays open).
+  - Contextual RAG paused: changing law chunks invalidates the cloud embeddings; do it together
+    with a cloud re-embed.
+  - Natural Bangla voice needs `GOOGLE_TTS_API_KEY` (Cloud TTS + billing) in `.env.local` and Vercel.
+- Next step: interactivity review with the team; contextual RAG + cloud re-embed.
+
 ### 2026-11-20 — MCP server for other AI agents
 - Done: `lib/mcp/server.ts` + `npm run mcp` (stdio). Offers the 10 public read tools from the same
   registry; ledger writes, login-only tools and deed uploads are never listed and are refused if
