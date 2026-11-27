@@ -7,6 +7,8 @@ import { NotAllowed } from "@/components/auth/NotAllowed";
 import { T } from "@/components/i18n/LangProvider";
 import { DecideButtons } from "@/components/services/Actions";
 import { OfficeChain } from "@/components/services/OfficeChain";
+import { AutoRefresh } from "@/components/ui/AutoRefresh";
+import { Flash } from "@/components/ui/Flash";
 import { requirePageRole } from "@/lib/auth/guard";
 import { officeOf, OFFICES } from "@/lib/auth/offices";
 import type { InboxItem } from "@/lib/engines/applications";
@@ -52,6 +54,11 @@ async function Content() {
   if (!ok) return <NotAllowed need="officer" />;
   const items = (await runTool("application_inbox", {}, { user })) as InboxItem[];
   const office = officeOf(user);
+  const live = (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <AutoRefresh seconds={15} />
+    </div>
+  );
   const banner = office ? (
     <p className="mb-4 rounded-xl border-2 border-brand bg-brand-soft p-3" data-testid="my-office">
       <T
@@ -63,6 +70,8 @@ async function Content() {
   if (items.length === 0) {
     return (
       <>
+        <Flash />
+        {live}
         {banner}
         <p className="rounded-xl border border-line bg-card p-4" data-testid="inbox-empty">
           <T bn="এখন কোনো আবেদন অপেক্ষায় নেই।" en="No applications are waiting right now." />
@@ -72,6 +81,8 @@ async function Content() {
   }
   return (
     <>
+      <Flash />
+      {live}
       {banner}
       <ul className="space-y-3" data-testid="inbox">
         {items.map((a) => {
@@ -145,6 +156,7 @@ async function Content() {
                   type={a.type}
                   canHear={a.can_hear}
                   stage={a.stage}
+                  evidence={a.evidence}
                 />
               </div>
             </li>

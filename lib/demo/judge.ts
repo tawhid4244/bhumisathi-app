@@ -127,15 +127,16 @@ export const JUDGE_STEPS: ((
       lastSaleRef = r.ref ?? null;
     }
     const [citizen, subReg, union, acLand] = await Promise.all(
-      ["citizen", "officer", "unionland", "acland"].map((n) => ensureDemoAccount(`${n}@demo.bhumisathi.test`)), // prettier-ignore
+      // citizen2 is Jamal Mia, the buyer: only the buyer may apply for the mutation
+      ["citizen2", "officer", "unionland", "acland"].map((n) => ensureDemoAccount(`${n}@demo.bhumisathi.test`)), // prettier-ignore
     );
     const as = (user: SessionUser) => ({ user });
     const app = (await runTool("application_submit", { type: "mutation", details: { deed_no: lastSaleRef } }, as(citizen!))) as { app_no: string }; // prettier-ignore
     await runTool("application_pay", { app_no: app.app_no, method: "bkash" }, as(citizen!));
-    await runTool("application_office_approve", { app_no: app.app_no, note: "দলিল নিবন্ধন বইয়ের সাথে মিলেছে" }, as(subReg!)); // prettier-ignore
-    await runTool("application_office_approve", { app_no: app.app_no, note: "সরেজমিনে দখল যাচাই; কর পরিশোধিত" }, as(union!)); // prettier-ignore
+    await runTool("application_office_approve", { app_no: app.app_no, note: "দলিল নিবন্ধন বইয়ের সাথে মিলেছে", confirmed: true }, as(subReg!)); // prettier-ignore
+    await runTool("application_office_approve", { app_no: app.app_no, note: "সরেজমিনে দখল যাচাই; কর পরিশোধিত", confirmed: true }, as(union!)); // prettier-ignore
     const heard = (await runTool("application_hearing", { app_no: app.app_no }, as(acLand!))) as { hearing_on: string }; // prettier-ignore
-    await runTool("application_decide", { app_no: app.app_no, decision: "approve" }, as(acLand!));
+    await runTool("application_decide", { app_no: app.app_no, decision: "approve", confirmed: true }, as(acLand!)); // prettier-ignore
     const paid = (await runTool("application_pay", { app_no: app.app_no, method: "nagad" }, as(citizen!))) as { status: string }; // prettier-ignore
     return {
       scenario: "G9",

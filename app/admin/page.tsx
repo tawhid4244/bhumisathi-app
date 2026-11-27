@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/PageHeader";
@@ -10,6 +11,9 @@ import { verifyAuditChain } from "@/lib/engines/audit";
 import { recentActivity } from "@/lib/engines/demo";
 import { listAccounts, officeSummary, recentAudit } from "@/lib/engines/office";
 import { DocsSettingsForm } from "@/components/admin/DocsSettingsForm";
+import { AutoRefresh } from "@/components/ui/AutoRefresh";
+import { MUTATION_CHAIN, OFFICES } from "@/lib/auth/offices";
+import { districtOverview } from "@/lib/engines/district";
 import { docsOpen, getDocsSettings } from "@/lib/engines/docs";
 
 export const metadata: Metadata = { title: "অফিস ও প্রশাসন" };
@@ -39,13 +43,14 @@ async function Content() {
   const { user, ok } = await requirePageRole("officer", "/admin");
   if (!ok) return <NotAllowed need="officer" />;
   const isAdmin = user.role === "admin";
-  const [summary, chain, audit, activity, accounts, docs] = await Promise.all([
+  const [summary, chain, audit, activity, accounts, docs, district] = await Promise.all([
     officeSummary(),
     verifyAuditChain(),
     recentAudit(user, 20),
     recentActivity(),
     isAdmin ? listAccounts() : Promise.resolve(null),
     isAdmin ? getDocsSettings() : Promise.resolve(null),
+    districtOverview(),
   ]);
 
   const tiles = [
@@ -59,6 +64,41 @@ async function Content() {
 
   return (
     <div className="space-y-6">
+      <AutoRefresh seconds={15} />
+      <section aria-labelledby="pipe" className="space-y-2" data-testid="admin-pipeline">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="pipe" className="text-lg font-semibold">
+            <Bi bn="নামজারি: তিন অফিসের সারি" en="Mutation: the three offices' queues" />
+          </h2>
+          <Link
+            href="/district"
+            className="text-sm font-semibold text-brand-deep underline-offset-4 hover:underline"
+          >
+            <T bn="জেলা ড্যাশবোর্ড →" en="District dashboard →" />
+          </Link>
+        </div>
+        <ol className="grid gap-3 sm:grid-cols-3">
+          {MUTATION_CHAIN.map((o) => (
+            <li key={o} className="rounded-xl border border-line bg-card p-3" data-office={o}>
+              <p className="text-sm font-semibold">
+                <T
+                  bn={`ধাপ ${bn(OFFICES[o].step)}: ${OFFICES[o].bn}`}
+                  en={`Step ${OFFICES[o].step}: ${OFFICES[o].en}`}
+                />
+              </p>
+              <p className="text-2xl font-bold text-brand-deep">
+                <T bn={bn(district.pipeline[o])} en={String(district.pipeline[o])} />
+              </p>
+              <p className="text-xs text-ink-soft">
+                <T
+                  bn={`অপেক্ষায় · গড় ${district.step_hours[o] == null ? "—" : `${bn(district.step_hours[o]!)} ঘণ্টা`}`}
+                  en={`waiting · avg ${district.step_hours[o] == null ? "—" : `${district.step_hours[o]} h`}`}
+                />
+              </p>
+            </li>
+          ))}
+        </ol>
+      </section>
       <section aria-labelledby="today" className="space-y-2">
         <h2 id="today" className="text-lg font-semibold">
           <T bn="এক নজরে" en="At a glance" />
@@ -115,7 +155,8 @@ async function Content() {
               {activity.mutations.map((m) => (
                 <li key={m.case_no} className="rounded-xl border border-line bg-card p-3 text-sm">
                   <p className="font-medium">
-                    {m.case_no}:{" "}
+                    {m.app_no ?? m.case_no}
+                    {m.app_no ? <span className="text-ink-soft"> ({m.case_no})</span> : null}:{" "}
                     <T
                       bn={`${m.mouza_bn}, দাগ ${bn(m.dag_no)} — ${bn(m.area_dec)} শতক`}
                       en={`${m.mouza_en}, dag ${m.dag_no} — ${m.area_dec} dec`}
@@ -123,8 +164,8 @@ async function Content() {
                   </p>
                   <p className="text-ink-soft">
                     <T
-                      bn={`${m.from_bn} → ${m.to_bn} · শেষ তারিখ ${bn(m.deadline_on)}`}
-                      en={`${m.from_en} → ${m.to_en} · due ${m.deadline_on}`}
+                      bn={`${m.from_bn} → ${m.to_bn} · ${m.step_bn} · শেষ তারিখ ${bn(m.deadline_on)}`}
+                      en={`${m.from_en} → ${m.to_en} · ${m.step_en} · due ${m.deadline_on}`}
                     />
                   </p>
                 </li>

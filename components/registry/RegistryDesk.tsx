@@ -476,10 +476,11 @@ export function RegistryDesk({
             {activity.mutations.length ? (
               activity.mutations.map((m) => (
                 <li key={m.case_no}>
-                  <strong>{m.case_no}</strong>:{" "}
+                  <strong>{m.app_no ?? m.case_no}</strong>
+                  {m.app_no ? <span className="text-ink-soft"> ({m.case_no})</span> : null}:{" "}
                   {en
-                    ? `${m.mouza_en} dag ${m.dag_no}, ${m.from_en} → ${m.to_en}, ${m.area_dec} dec · pending · due ${m.deadline_on}`
-                    : `${m.mouza_bn} দাগ ${num(m.dag_no)}, ${m.from_bn} → ${m.to_bn}, ${num(m.area_dec)} শতক · অপেক্ষমাণ · শেষ তারিখ ${num(m.deadline_on)}`}
+                    ? `${m.mouza_en} dag ${m.dag_no}, ${m.from_en} → ${m.to_en}, ${m.area_dec} dec · ${m.step_en} · due ${m.deadline_on}`
+                    : `${m.mouza_bn} দাগ ${num(m.dag_no)}, ${m.from_bn} → ${m.to_bn}, ${num(m.area_dec)} শতক · ${m.step_bn} · শেষ তারিখ ${num(m.deadline_on)}`}
                 </li>
               ))
             ) : (

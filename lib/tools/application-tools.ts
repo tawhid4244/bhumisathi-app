@@ -352,6 +352,14 @@ export const applicationInboxTool = defineTool({
       days_left: z.number().nullable(),
       can_hear: z.boolean(),
       stage: z.enum(["sub_registrar", "union_land", "ac_land"]).nullable(),
+      evidence: z
+        .object({
+          checks: z.array(z.object({ ok: z.boolean(), bn: z.string(), en: z.string() })),
+          confirm_bn: z.string(),
+          confirm_en: z.string(),
+          note_required: z.boolean(),
+        })
+        .nullable(),
       approvals: z.array(
         z.object({ office: z.string(), at: z.string(), by_bn: z.string(), note: z.string().nullable() }), // prettier-ignore
       ),
@@ -370,9 +378,13 @@ export const applicationOfficeApproveTool = defineTool({
     bn: "নামজারির ধাপ ১ (সাব-রেজিস্ট্রার: দলিল যাচাই) বা ধাপ ২ (ইউনিয়ন ভূমি অফিস: দখল ও ভূমি কর যাচাই) অনুমোদন।",
     en: "Approves mutation step 1 (Sub-Registrar: deed check) or step 2 (Union Land Office: possession and land tax).",
   },
-  input: z.object({ app_no: appNo, note: z.string().trim().max(500).optional() }),
+  input: z.object({
+    app_no: appNo,
+    note: z.string().trim().max(500).optional(),
+    confirmed: z.boolean().optional().describe("The officer confirms the in-person check"),
+  }),
   output: z.object({ app_no: z.string(), approved: z.string(), next: z.string() }),
-  handler: async (i, ctx) => officeApprove(who(ctx), i.app_no, i.note),
+  handler: async (i, ctx) => officeApprove(who(ctx), i.app_no, i.note, i.confirmed),
 });
 
 export const applicationDecideTool = defineTool({
@@ -388,9 +400,13 @@ export const applicationDecideTool = defineTool({
     app_no: appNo,
     decision: z.enum(["approve", "reject"]),
     note: z.string().trim().max(500).optional(),
+    confirmed: z
+      .boolean()
+      .optional()
+      .describe("Mutation approval: the AC Land confirms the hearing"),
   }),
   output: z.object({ app_no: z.string(), status: z.string(), document_id: z.string().nullable() }),
-  handler: async (i, ctx) => decideApplication(who(ctx), i.app_no, i.decision, i.note),
+  handler: async (i, ctx) => decideApplication(who(ctx), i.app_no, i.decision, i.note, i.confirmed),
 });
 
 const light = z.object({ ok: z.boolean(), bn: z.string(), en: z.string() });

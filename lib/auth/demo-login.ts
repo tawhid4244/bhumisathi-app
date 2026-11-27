@@ -10,6 +10,7 @@ import { openSession } from "./session";
 
 export const DEMO_PERSONAS = {
   citizen: { email: "citizen@demo.bhumisathi.test", next: "/my-land" },
+  buyer: { email: "citizen2@demo.bhumisathi.test", next: "/services/apply/mutation" },
   "sub-registrar": { email: "officer@demo.bhumisathi.test", next: "/registry" },
   "union-land": { email: "unionland@demo.bhumisathi.test", next: "/inbox" },
   "ac-land": { email: "acland@demo.bhumisathi.test", next: "/inbox" },
@@ -37,7 +38,10 @@ export async function ensureDemoAccount(email: string): Promise<SessionUser> {
   const spec = DEMO_USERS.find((d) => d.email === email);
   if (!spec) throw new Error(`Not a demo account: ${email}`);
   const sql = getSql();
-  let [u] = await sql<SessionUser[]>`select id, email, name_bn, role, owner_id from users where email = ${email}`; // prettier-ignore
+  // Existing account: keep its name, role and land link in step with the list (no re-hash).
+  let [u] = await sql<SessionUser[]>`
+    update users set name_bn = ${spec.name_bn}, role = ${spec.role}, owner_id = ${spec.owner_id ?? null}
+    where email = ${email} returning id, email, name_bn, role, owner_id`;
   if (!u) {
     const hash = await hashPassword(randomBytes(24).toString("base64url"));
     [u] = await sql<SessionUser[]>`

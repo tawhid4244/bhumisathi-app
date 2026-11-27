@@ -43,6 +43,9 @@ async function desk(email: string): Promise<SessionUser> {
 beforeAll(async () => {
   await seed(sql);
   citizen = await make("citizen@phasec.test", "citizen");
+  // the applicant must be the buyer on the deed: this citizen stands for Jamal Mia
+  await sql`update users set owner_id = ${OWNER.JAMAL} where id = ${citizen.id}`;
+  citizen = { ...citizen, owner_id: OWNER.JAMAL };
   officer = await make("officer@phasec.test", "officer");
   // the three office desks of the demo (lib/auth/offices.ts)
   [subReg, unionLand, acLand] = await Promise.all(
@@ -65,6 +68,9 @@ describe("G9 mutation", () => {
     expect(sub.app_no).toMatch(/^MUT-/);
     expect(sub.fee_taka).toBe(70); // court fee 20 + notice 50
     expect(sub.fee_lines.filter((l) => l.stage === "approval").map((l) => l.tk)).toEqual([1000, 100]); // prettier-ignore
+    // Nobody but the buyer can apply (here: the seller's side, a citizen without the deed).
+    const other = await make("other@phasec.test", "citizen");
+    await expect(runTool("application_submit", { type: "mutation", details: { deed_no: sale.ref } }, as(other))).rejects.toMatchObject({ status: 403 }); // prettier-ignore
     // The same deed cannot be applied for twice.
     await expect(runTool("application_submit", { type: "mutation", details: { deed_no: sale.ref } }, as(citizen))).rejects.toBeInstanceOf(ApplicationError); // prettier-ignore
 
@@ -77,9 +83,18 @@ describe("G9 mutation", () => {
     await expect(runTool("application_hearing", { app_no: sub.app_no }, as(acLand))).rejects.toMatchObject({ status: 409 }); // prettier-ignore
     await expect(runTool("application_decide", { app_no: sub.app_no, decision: "approve" }, as(acLand))).rejects.toMatchObject({ status: 409 }); // prettier-ignore
     await expect(runTool("application_office_approve", { app_no: sub.app_no }, as(unionLand))).rejects.toMatchObject({ status: 403 }); // prettier-ignore
-    expect(await runTool("application_office_approve", { app_no: sub.app_no }, as(subReg))).toMatchObject({ approved: "sub_registrar", next: "union_land" }); // prettier-ignore
+    // No blind stamps: the officer must confirm the in-person check.
+    await expect(runTool("application_office_approve", { app_no: sub.app_no }, as(subReg))).rejects.toMatchObject({ status: 400 }); // prettier-ignore
+    expect(await runTool("application_office_approve", { app_no: sub.app_no, confirmed: true }, as(subReg))).toMatchObject({ approved: "sub_registrar", next: "union_land" }); // prettier-ignore
     expect(await inboxOf(unionLand)).toMatchObject({ stage: "union_land", approvals: [{ office: "sub_registrar" }] }); // prettier-ignore
-    expect(await runTool("application_office_approve", { app_no: sub.app_no, note: "দখল সরেজমিনে যাচাই" }, as(unionLand))).toMatchObject({ approved: "union_land", next: "ac_land" }); // prettier-ignore
+    const unionCard = ((await runTool("application_inbox", {}, as(unionLand))) as { app_no: string; evidence: { checks: { ok: boolean; en: string }[]; note_required: boolean } }[]).find((a) => a.app_no === sub.app_no)!; // prettier-ignore
+    expect(unionCard.evidence.note_required).toBe(true);
+    expect(unionCard.evidence.checks.every((c) => c.ok)).toBe(true); // seller on the khatian, tax paid
+    // the field visit needs a note
+    await expect(runTool("application_office_approve", { app_no: sub.app_no, confirmed: true }, as(unionLand))).rejects.toMatchObject({ status: 400 }); // prettier-ignore
+    expect(await runTool("application_office_approve", { app_no: sub.app_no, note: "দখল সরেজমিনে যাচাই", confirmed: true }, as(unionLand))).toMatchObject({ approved: "union_land", next: "ac_land" }); // prettier-ignore
+    // the AC Land cannot give the order before the hearing
+    await expect(runTool("application_decide", { app_no: sub.app_no, decision: "approve", confirmed: true }, as(acLand))).rejects.toMatchObject({ status: 409 }); // prettier-ignore
     await expect(runTool("application_hearing", { app_no: sub.app_no }, as(subReg))).rejects.toMatchObject({ status: 403 }); // prettier-ignore
 
     const heard = (await runTool("application_hearing", { app_no: sub.app_no }, as(acLand))) as { status: string; hearing_on: string }; // prettier-ignore
@@ -87,7 +102,7 @@ describe("G9 mutation", () => {
     const [sms] = await sql<{ n: number }[]>`select count(*)::int as n from sms_log where body_bn like ${`%${sub.app_no}%`}`; // prettier-ignore
     expect(sms!.n).toBe(2); // seller and buyer got the hearing notice
 
-    const approved = (await runTool("application_decide", { app_no: sub.app_no, decision: "approve" }, as(acLand))) as { status: string }; // prettier-ignore
+    const approved = (await runTool("application_decide", { app_no: sub.app_no, decision: "approve", confirmed: true }, as(acLand))) as { status: string }; // prettier-ignore
     expect(approved.status).toBe("final_payment_due");
     // Approval alone does not move shares: the DCR fee is still due.
     expect((await jomiCheck({ mouza: "Nayapara", dag_no: 145 })).holders.some((h) => h.owner_id === OWNER.JAMAL)).toBe(false); // prettier-ignore

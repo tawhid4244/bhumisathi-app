@@ -230,32 +230,35 @@ export function ReportView({
       </section>
 
       {/* Record chain */}
-      {graph ? <TitleTimeline report={report} graph={graph} /> : null}
-      <section aria-labelledby="chain-title" hidden={!!graph}>
-        <h3 id="chain-title" className="text-lg font-semibold">
-          <Bi bn="রেকর্ডের ধারা" en="Record chain CS → SA → RS → BS" />
-        </h3>
-        <ol className="mt-2 grid gap-2 sm:grid-cols-4">
-          {report.chain.map((c) => (
-            <li
-              key={c.survey}
-              className="relative rounded-xl border border-line bg-card p-3 text-sm"
-            >
-              <p className="font-semibold text-brand">
-                {t(SURVEY[c.survey].bn, SURVEY[c.survey].en)} ({num(c.year)})
-              </p>
-              <p>
-                {t("খতিয়ান", "Khatian")} {num(c.khatian_no)}
-              </p>
-              <p>
-                {t("দাগ", "Dag")} {num(c.survey_dag_no)}
-              </p>
-              <p>{dec(c.area_dec)}</p>
-              <p className="mt-1 text-ink-soft">{c.owners.map(holderName).join(", ")}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {graph ? (
+        <TitleTimeline report={report} graph={graph} />
+      ) : (
+        <section aria-labelledby="chain-title">
+          <h3 id="chain-title" className="text-lg font-semibold">
+            <Bi bn="রেকর্ডের ধারা" en="Record chain CS → SA → RS → BS" />
+          </h3>
+          <ol className="mt-2 grid gap-2 sm:grid-cols-4">
+            {report.chain.map((c) => (
+              <li
+                key={c.survey}
+                className="relative rounded-xl border border-line bg-card p-3 text-sm"
+              >
+                <p className="font-semibold text-brand">
+                  {t(SURVEY[c.survey].bn, SURVEY[c.survey].en)} ({num(c.year)})
+                </p>
+                <p>
+                  {t("খতিয়ান", "Khatian")} {num(c.khatian_no)}
+                </p>
+                <p>
+                  {t("দাগ", "Dag")} {num(c.survey_dag_no)}
+                </p>
+                <p>{dec(c.area_dec)}</p>
+                <p className="mt-1 text-ink-soft">{c.owners.map(holderName).join(", ")}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {/* Area */}
       <section className="rounded-xl border border-line bg-card p-3 text-sm">

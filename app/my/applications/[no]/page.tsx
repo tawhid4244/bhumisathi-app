@@ -11,7 +11,7 @@ import { nextOffice } from "@/lib/auth/offices";
 import { METHOD_LABEL, type PaymentMethod } from "@/lib/adapters/payment";
 import { requirePageRole } from "@/lib/auth/guard";
 import { allowed } from "@/lib/auth/roles";
-import { getApplication } from "@/lib/engines/applications";
+import { getApplication, mutationEvidence } from "@/lib/engines/applications";
 import { parseDocCode } from "@/lib/engines/documents";
 import { APPLICATION_TYPES } from "@/lib/services/catalog";
 import { describeDoc } from "@/lib/services/doc-view";
@@ -54,6 +54,8 @@ async function Content({ params }: { params: Promise<{ no: string }> }) {
   }
   const def = APPLICATION_TYPES[app.type];
   const isOfficer = allowed(user, "officer");
+  const stage = app.type === "mutation" ? nextOffice(app.details.approvals) : null;
+  const evidence = isOfficer && stage && (app.status === "in_review" || app.status === "hearing") ? await mutationEvidence(app.details, stage, app.app_no, app.status) : null; // prettier-ignore
   const qr =
     app.status === "completed" && app.documents.length
       ? ((await runTool("document_qr", { app_no: app.app_no }, { user })) as { code: string; verify_url: string; qr_svg: string; id: string } | null) // prettier-ignore
@@ -163,7 +165,8 @@ async function Content({ params }: { params: Promise<{ no: string }> }) {
               appNo={app.app_no}
               type={app.type}
               canHear={!!def.hearing && app.status === "in_review" && (app.type !== "mutation" || nextOffice(d.approvals) === "ac_land")} // prettier-ignore
-              stage={app.type === "mutation" ? nextOffice(d.approvals) : null}
+              stage={stage}
+              evidence={evidence}
             />
           </section>
         ) : null}

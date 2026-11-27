@@ -1,6 +1,9 @@
 import { MUTATION_CHAIN, nextOffice, OFFICES, type OfficeApproval } from "@/lib/auth/offices";
 import { T } from "../i18n/LangProvider";
 
+/** The approval's date in Bangladesh (approvals are stored in UTC). */
+const dhakaDay = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
 const bnNum = (n: number | string) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]!);
 
 /**
@@ -45,8 +48,8 @@ export function OfficeChain({
             {a ? (
               <p className="mt-1 text-xs">
                 <T
-                  bn={`অনুমোদন: ${a.by_bn}, ${bnNum(a.at.slice(0, 10))}${a.note ? ` — “${a.note}”` : ""}`}
-                  en={`Approved by ${a.by_bn}, ${a.at.slice(0, 10)}${a.note ? ` — “${a.note}”` : ""}`}
+                  bn={`অনুমোদন: ${a.by_bn}, ${bnNum(dhakaDay(a.at))}${a.note ? ` — “${a.note}”` : ""}`}
+                  en={`Approved by ${a.by_bn}, ${dhakaDay(a.at)}${a.note ? ` — “${a.note}”` : ""}`}
                 />
               </p>
             ) : now ? (

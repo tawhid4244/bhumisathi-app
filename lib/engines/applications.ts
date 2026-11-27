@@ -161,21 +161,24 @@ async function prepareCopy(i: SubmitInput): Promise<Prepared> {
   };
 }
 
-async function prepareMutation(i: SubmitInput): Promise<Prepared> {
+async function prepareMutation(i: SubmitInput, user: SessionUser): Promise<Prepared> {
   const deedNo = westernDigits(i.deed_no ?? "").replace(/\s+/g, "");
   if (!/^\d{1,6}\/\d{4}$/.test(deedNo)) throw new ApplicationError("দলিল নম্বর এমন হবে: ৫০০১/২০২৬", "The deed number looks like 5001/2026.", 400); // prettier-ignore
   const sql = getSql();
-  type Row = { deed_id: number; dag_id: number; dag_no: number; mouza_bn: string; mouza_en: string; area_dec: number; after: boolean; seller_bn: string; seller_en: string; buyer_bn: string; buyer_en: string; case_no: string | null }; // prettier-ignore
+  type Row = { deed_id: number; dag_id: number; dag_no: number; mouza_bn: string; mouza_en: string; area_dec: number; after: boolean; seller_bn: string; seller_en: string; buyer_id: number; buyer_bn: string; buyer_en: string; case_no: string | null }; // prettier-ignore
   const [d] = await sql<Row[]>`
     select dd.id as deed_id, dd.dag_id, g.dag_no, m.name_bn as mouza_bn, m.name_en as mouza_en,
            dd.area_dec::float8 as area_dec, dd.after_latest_khatian as after,
-           s.name_bn as seller_bn, s.name_en as seller_en, b.name_bn as buyer_bn, b.name_en as buyer_en,
+           s.name_bn as seller_bn, s.name_en as seller_en, b.id as buyer_id, b.name_bn as buyer_bn, b.name_en as buyer_en,
            (select mc.case_no from mutation_cases mc where mc.deed_id = dd.id order by mc.id desc limit 1) as case_no
     from deeds dd join dags g on g.id = dd.dag_id join mouzas m on m.id = g.mouza_id
     join owners s on s.id = dd.seller_owner_id join owners b on b.id = dd.buyer_owner_id
     where dd.deed_no = ${deedNo} and dd.deed_type = 'sale'`;
   if (!d) throw new ApplicationError("এই নম্বরের নিবন্ধিত বিক্রয় দলিল পাওয়া যায়নি।", "No registered sale deed with this number.", 404); // prettier-ignore
   if (!d.after) throw new ApplicationError("এই দলিলের নামজারি আগেই হয়েছে।", "This deed has already been mutated.", 409); // prettier-ignore
+  // Only the buyer may ask to have the land recorded in their name — nobody can file for someone else.
+  // shortcut: heirs or an authorised representative applying for the buyer are not modelled yet.
+  if (user.owner_id !== d.buyer_id) throw new ApplicationError(`শুধু দলিলের ক্রেতা (${d.buyer_bn}) নিজের নামে নামজারির আবেদন করতে পারেন।`, `Only the buyer on the deed (${d.buyer_en}) can apply for this mutation.`, 403); // prettier-ignore
   const [open] = await sql<{ app_no: string }[]>`
     select app_no from applications where type = 'mutation' and (details->>'deed_id')::int = ${d.deed_id}
       and status not in ('rejected', 'cancelled')`;
@@ -252,12 +255,13 @@ async function prepareComplaint(i: SubmitInput): Promise<Prepared> {
   };
 }
 
-const PREPARE: Record<ApplicationTypeId, (i: SubmitInput) => Promise<Prepared>> = {
-  certified_copy: prepareCopy,
-  mutation: prepareMutation,
-  land_tax: prepareLandTax,
-  complaint: prepareComplaint,
-};
+const PREPARE: Record<ApplicationTypeId, (i: SubmitInput, user: SessionUser) => Promise<Prepared>> =
+  {
+    certified_copy: prepareCopy,
+    mutation: prepareMutation,
+    land_tax: prepareLandTax,
+    complaint: prepareComplaint,
+  };
 
 export async function submitApplication(
   user: SessionUser,
@@ -273,7 +277,7 @@ export async function submitApplication(
   // prettier-ignore
   const def = APPLICATION_TYPES[type];
   if (!def) throw new ApplicationError("এই সেবা এখনও চালু হয়নি।", "This service is not open yet.", 400); // prettier-ignore
-  const p = await PREPARE[type](input);
+  const p = await PREPARE[type](input, user);
   const fee_lines = feeFor(type, p.stored as Record<string, unknown>);
   const fee = applyFee(fee_lines);
   // Nothing to pay: review types go straight to the office; auto types finish at once.
@@ -564,6 +568,8 @@ export interface InboxItem {
   /** Mutation only: the office whose turn it is, and the sign-offs so far. */
   stage: Office | null;
   approvals: OfficeApproval[];
+  /** Mutation only: the facts checked for this office's step, and what to confirm in person. */
+  evidence: StageEvidence | null;
 }
 
 /** Applications waiting for an officer, the most urgent first. */
@@ -580,25 +586,28 @@ export async function officeInbox(user: SessionUser): Promise<InboxItem[]> {
     order by (a.details->>'urgent')::boolean is true desc, a.due_on nulls last, a.id`;
   // A mutation waits in one office at a time: show it only to the office whose turn it is.
   const visible = rows.filter((r) => r.type !== "mutation" || canActAs(user, nextOffice(r.details.approvals) ?? "ac_land")); // prettier-ignore
-  return visible.map(({ details: d, ...r }) => {
-    const s = summarize(r.type, d);
-    const stage = r.type === "mutation" ? nextOffice(d.approvals) : null;
-    return {
-      ...r,
-      // An anonymous complaint never shows who filed it, not even to the office.
-      applicant_bn: d.anonymous ? "বেনামি / Anonymous" : r.applicant_bn,
-      summary_bn: s.bn,
-      summary_en: s.en,
-      text: d.text ?? null,
-      urgent: !!d.urgent,
-      hearing_on: day(r.hearing_on),
-      due_on: day(r.due_on),
-      sla: r.days_left == null ? "green" : r.days_left < 0 ? "red" : r.days_left <= 2 ? "amber" : "green", // prettier-ignore
-      can_hear: !!APPLICATION_TYPES[r.type]?.hearing && r.status === "in_review" && (r.type !== "mutation" || stage === "ac_land"), // prettier-ignore
-      stage,
-      approvals: d.approvals ?? [],
-    };
-  });
+  return Promise.all(
+    visible.map(async ({ details: d, ...r }) => {
+      const s = summarize(r.type, d);
+      const stage = r.type === "mutation" ? nextOffice(d.approvals) : null;
+      return {
+        ...r,
+        // An anonymous complaint never shows who filed it, not even to the office.
+        applicant_bn: d.anonymous ? "বেনামি / Anonymous" : r.applicant_bn,
+        summary_bn: s.bn,
+        summary_en: s.en,
+        text: d.text ?? null,
+        urgent: !!d.urgent,
+        hearing_on: day(r.hearing_on),
+        due_on: day(r.due_on),
+        sla: r.days_left == null ? "green" : r.days_left < 0 ? "red" : r.days_left <= 2 ? "amber" : "green", // prettier-ignore
+        can_hear: !!APPLICATION_TYPES[r.type]?.hearing && r.status === "in_review" && (r.type !== "mutation" || stage === "ac_land"), // prettier-ignore
+        stage,
+        approvals: d.approvals ?? [],
+        evidence: stage ? await mutationEvidence(d, stage, r.app_no, r.status) : null,
+      };
+    }),
+  );
 }
 
 /**
@@ -606,7 +615,12 @@ export async function officeInbox(user: SessionUser): Promise<InboxItem[]> {
  * confirms possession and that the seller's land tax is paid (checked here, not just ticked).
  * The AC Land's step 3 is the hearing and decision below.
  */
-export async function officeApprove(user: SessionUser, appNo: string, note?: string) {
+export async function officeApprove(
+  user: SessionUser,
+  appNo: string,
+  note?: string,
+  confirmed?: boolean,
+) {
   const out = await getSql().begin(async (tx) => {
     const [a] = (await tx`
       select id, app_no, type, status, details, applicant_user_id, dag_id from applications
@@ -616,15 +630,8 @@ export async function officeApprove(user: SessionUser, appNo: string, note?: str
     const stage = nextOffice(a.details.approvals);
     if (stage !== "sub_registrar" && stage !== "union_land") throw new ApplicationError("এই ধাপ এসি ল্যান্ডের শুনানি ও আদেশ।", "This step is the AC Land's hearing and order.", 409); // prettier-ignore
     if (!canActAs(user, stage)) throw new ApplicationError(`এখন ${OFFICES[stage].bn}-এর পালা।`, `It is the ${OFFICES[stage].en}'s turn.`, 403); // prettier-ignore
-    if (stage === "union_land" && a.details.deed_id) {
-      // The seller's land development tax must be paid before ownership can move.
-      const [d] = (await tx`select dd.seller_owner_id, m.name_en as mouza, dg.dag_no from deeds dd join dags dg on dg.id = dd.dag_id join mouzas m on m.id = dg.mouza_id where dd.id = ${a.details.deed_id}`) as unknown as { seller_owner_id: number; mouza: string; dag_no: number }[]; // prettier-ignore
-      if (d) {
-        const tax = await landTaxReport(d.mouza, d.dag_no);
-        const due = tax.holders.find((h) => h.owner_id === d.seller_owner_id)?.due_tk ?? 0;
-        if (due > 0) throw new ApplicationError(`বিক্রেতার ভূমি উন্নয়ন কর ${bn(due)} টাকা বকেয়া — আগে পরিশোধ করতে হবে।`, `The seller owes Tk ${due} land tax — it must be paid first.`, 409); // prettier-ignore
-      }
-    }
+    // The facts for this step must hold, and the officer must confirm what they saw (no blind stamps).
+    await requireEvidence(a, stage, confirmed, note ?? "");
     const approval: OfficeApproval = { office: stage, at: new Date().toISOString(), by_bn: user.name_bn, note: note?.trim() || null }; // prettier-ignore
     await tx`update applications set details = jsonb_set(details, '{approvals}', coalesce(details->'approvals', '[]'::jsonb) || ${tx.json([approval] as unknown as postgres.JSONValue)}), updated_at = now() where id = ${a.id}`; // prettier-ignore
     const o = OFFICES[stage];
@@ -695,6 +702,7 @@ export async function decideApplication(
   appNo: string,
   decision: "approve" | "reject",
   note?: string,
+  confirmed?: boolean,
 ) {
   if (!allowed(user, "officer")) throw new ApplicationError("শুধু কর্মকর্তা সিদ্ধান্ত দিতে পারেন।", "Only an officer can decide.", 403); // prettier-ignore
   const text = note?.trim() ?? "";
@@ -706,8 +714,10 @@ export async function decideApplication(
     if (a.status !== "in_review" && a.status !== "hearing") throw new ApplicationError("এই আবেদন এখন সিদ্ধান্তের জন্য অপেক্ষায় নেই।", "This application is not waiting for a decision.", 409); // prettier-ignore
     // Mutation: any office may reject at its own step; only the AC Land approves, after steps 1–2.
     if (a.type === "mutation") {
-      if (decision === "approve") requireAcLand(user, a);
-      else {
+      if (decision === "approve") {
+        requireAcLand(user, a);
+        await requireEvidence(a, "ac_land", confirmed, text);
+      } else {
         const stage = nextOffice(a.details.approvals) ?? "ac_land";
         if (!canActAs(user, stage)) throw new ApplicationError(`এখন ${OFFICES[stage].bn}-এর পালা।`, `It is the ${OFFICES[stage].en}'s turn.`, 403); // prettier-ignore
       }
@@ -790,4 +800,92 @@ export async function unreadCount(user: SessionUser): Promise<number> {
     const [{ n }] = (await tx`select count(*)::int as n from notifications where user_id = ${user.id} and read_at is null`) as unknown as [{ n: number }]; // prettier-ignore
     return n;
   });
+}
+
+// ---------------------------------------------------------------- evidence for each office
+
+export interface EvidenceCheck {
+  ok: boolean;
+  bn: string;
+  en: string;
+}
+
+export interface StageEvidence {
+  /** Facts the system checked for this office's step (a failed one blocks the approval). */
+  checks: EvidenceCheck[];
+  /** What the officer must confirm in person before approving. */
+  confirm_bn: string;
+  confirm_en: string;
+  /** The officer must write a short note (e.g. what was seen in the field). */
+  note_required: boolean;
+}
+
+const CONFIRM: Record<Office, { bn: string; en: string; note: boolean }> = {
+  sub_registrar: { bn: "আমি মূল দলিল তল্লাশি বই ও রেজিস্টারের সাথে মিলিয়ে দেখেছি।", en: "I matched the original deed with the search book and the register.", note: false }, // prettier-ignore
+  union_land: { bn: "আমি সরেজমিনে দখল যাচাই করেছি (নিচে কী দেখেছি লিখুন)।", en: "I checked possession on the ground (write what you saw below).", note: true }, // prettier-ignore
+  ac_land: { bn: "শুনানি হয়েছে; উভয় পক্ষের বক্তব্য শোনা হয়েছে, আপত্তি নিষ্পত্তি হয়েছে।", en: "The hearing was held; both parties were heard and objections settled.", note: false }, // prettier-ignore
+};
+
+/** The facts an office needs for its step of a mutation, checked from the records. */
+export async function mutationEvidence(
+  d: AppDetails,
+  stage: Office,
+  appNo: string,
+  status: AppStatus,
+): Promise<StageEvidence> {
+  const sql = getSql();
+  const checks: EvidenceCheck[] = [];
+  const c = CONFIRM[stage];
+  const base = { confirm_bn: c.bn, confirm_en: c.en, note_required: c.note };
+  if (!d.deed_id) return { checks, ...base };
+  const [deed] = await sql<{ deed_no: string; registered_on: Date; seller_id: number; dag_id: number; sale_ok: boolean; cases: number; seller_holds: boolean }[]>`
+    select dd.deed_no, dd.registered_on, dd.seller_owner_id as seller_id, dd.dag_id,
+           exists (select 1 from ledger_events e where e.ref = dd.deed_no and e.event_type = 'sale' and e.status = 'accepted') as sale_ok,
+           (select count(*)::int from court_cases c where c.dag_id = dd.dag_id and c.status = 'pending') as cases,
+           exists (select 1 from bs_holdings h where h.dag_id = dd.dag_id and h.owner_id = dd.seller_owner_id) as seller_holds
+    from deeds dd where dd.id = ${d.deed_id}`; // prettier-ignore
+  if (!deed) return { checks: [{ ok: false, bn: "দলিলটি রেকর্ডে পাওয়া যায়নি।", en: "The deed is not in the records." }], ...base }; // prettier-ignore
+  const date = day(deed.registered_on)!;
+  if (stage === "sub_registrar") {
+    checks.push({ ok: true, bn: `দলিল ${bn(deed.deed_no)} নিবন্ধন বইয়ে আছে (${bn(date)})।`, en: `Deed ${deed.deed_no} is in the registration book (${date}).` }); // prettier-ignore
+    checks.push(deed.sale_ok ? { ok: true, bn: "শেয়ার লেজার বিক্রিটি গ্রহণ করেছে — বিক্রেতার বিক্রয়যোগ্য অংশ যথেষ্ট ছিল।", en: "The share ledger accepted the sale — the seller had enough sellable share." } : { ok: false, bn: "শেয়ার লেজারে এই বিক্রি গৃহীত হয়নি।", en: "The share ledger has no accepted sale for this deed." }); // prettier-ignore
+    checks.push(deed.cases === 0 ? { ok: true, bn: "দাগে কোনো চলমান মামলা নেই।", en: "No pending court case on the plot." } : { ok: false, bn: `দাগে ${bn(deed.cases)}টি চলমান মামলা আছে।`, en: `${deed.cases} pending court case(s) on the plot.` }); // prettier-ignore
+  } else if (stage === "union_land") {
+    checks.push(deed.seller_holds ? { ok: true, bn: `বিক্রেতা ${d.seller_bn} বিএস খতিয়ানে মালিক হিসেবে আছেন।`, en: `Seller ${d.seller_en} is on the BS khatian.` } : { ok: false, bn: "বিক্রেতা বিএস খতিয়ানে নেই।", en: "The seller is not on the BS khatian." }); // prettier-ignore
+    const tax = await landTaxReport(d.mouza_en!, d.dag_no!);
+    const h = tax.holders.find((x) => x.owner_id === deed.seller_id);
+    const due = h?.due_tk ?? 0;
+    checks.push(due === 0 ? { ok: true, bn: `বিক্রেতার ভূমি উন্নয়ন কর ${bn(h?.paid_through_fy ?? tax.current_fy)} পর্যন্ত পরিশোধিত।`, en: `The seller's land tax is paid through ${h?.paid_through_fy ?? tax.current_fy}.` } : { ok: false, bn: `বিক্রেতার ভূমি উন্নয়ন কর ${bn(due)} টাকা বকেয়া।`, en: `The seller owes Tk ${due} land tax.` }); // prettier-ignore
+  } else {
+    for (const a of d.approvals ?? []) {
+      const o = OFFICES[a.office];
+      checks.push({ ok: true, bn: `ধাপ ${bn(o.step)}: ${o.bn} অনুমোদন দিয়েছেন (${a.by_bn})।`, en: `Step ${o.step}: ${o.en} approved (${a.by_bn}).` }); // prettier-ignore
+    }
+    const [sms] = await sql<{ n: number }[]>`select count(*)::int as n from sms_log where body_bn like ${`%${appNo}%`}`; // prettier-ignore
+    checks.push(status === "hearing" ? { ok: true, bn: `শুনানির নোটিশ পাঠানো হয়েছে (${bn(sms!.n)}টি এসএমএস)।`, en: `Hearing notice sent (${sms!.n} SMS).` } : { ok: false, bn: "শুনানি এখনো ডাকা হয়নি — আগে শুনানি ডাকুন।", en: "No hearing yet — call the hearing first." }); // prettier-ignore
+  }
+  return { checks, ...base };
+}
+
+/** Refuse an approval when a checked fact fails or the officer has not confirmed it in person. */
+async function requireEvidence(
+  a: { app_no: string; status: AppStatus; details: AppDetails },
+  stage: Office,
+  confirmed: boolean | undefined,
+  note: string,
+) {
+  // prettier-ignore
+  const ev = await mutationEvidence(a.details, stage, a.app_no, a.status);
+  const bad = ev.checks.find((c) => !c.ok);
+  if (bad) throw new ApplicationError(`অনুমোদন দেওয়া যাবে না: ${bad.bn}`, `Cannot approve: ${bad.en}`, 409); // prettier-ignore
+  if (!confirmed) throw new ApplicationError(`নিশ্চিত করুন: ${ev.confirm_bn}`, `Please confirm: ${ev.confirm_en}`, 400); // prettier-ignore
+  if (ev.note_required && note.trim().length < 5) throw new ApplicationError("মাঠে কী দেখেছেন তা সংক্ষেপে লিখুন।", "Write briefly what you saw in the field.", 400); // prettier-ignore
+}
+
+/** How many applications wait for this officer (the header badge): the inbox without details. */
+export async function inboxCount(user: SessionUser): Promise<number> {
+  if (!allowed(user, "officer")) return 0;
+  const rows = await getSql()<{ type: string; details: AppDetails }[]>`
+    select type, details from applications where status in ('in_review', 'hearing')`;
+  return rows.filter((r) => r.type !== "mutation" || canActAs(user, nextOffice(r.details.approvals) ?? "ac_land")).length; // prettier-ignore
 }

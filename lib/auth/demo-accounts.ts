@@ -6,7 +6,8 @@ import type { Role } from "./roles";
 export const DEMO_USERS: { email: string; name_bn: string; role: Role; owner_id?: number }[] = [
   // The first citizen is Anwar Hossain, holder of dag 141 (owner 20 in the seed): "who checked my land".
   { email: "citizen@demo.bhumisathi.test", name_bn: "আনোয়ার হোসেন (ডেমো নাগরিক)", role: "citizen", owner_id: 20 }, // prettier-ignore
-  { email: "citizen2@demo.bhumisathi.test", name_bn: "কামরুল হাসান (ডেমো নাগরিক ২)", role: "citizen" }, // prettier-ignore
+  // The second citizen is Jamal Mia (owner 4), the buyer on dag 145: he applies for its mutation.
+  { email: "citizen2@demo.bhumisathi.test", name_bn: "জামাল মিয়া (ডেমো ক্রেতা)", role: "citizen", owner_id: 4 }, // prettier-ignore
   { email: "officer@demo.bhumisathi.test", name_bn: "সাব-রেজিস্ট্রার (ডেমো কর্মকর্তা)", role: "officer" }, // prettier-ignore
   // The three offices that must all approve an ownership change (lib/auth/offices.ts).
   { email: "unionland@demo.bhumisathi.test", name_bn: "ইউনিয়ন ভূমি সহকারী কর্মকর্তা (ডেমো)", role: "officer" }, // prettier-ignore
