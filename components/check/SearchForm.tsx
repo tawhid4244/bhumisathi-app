@@ -53,7 +53,11 @@ export function SearchForm({ mouzas, mouza, by = "dag", no }: Props) {
           {t("নম্বর", "Number")}
           <input
             name="no"
-            defaultValue={no}
+            defaultValue={no && lang === "bn" ? num(no) : no}
+            // Bangla mode shows Bangla digits as you type (the server accepts both)
+            onChange={(e) => {
+              if (lang === "bn") e.currentTarget.value = num(e.currentTarget.value);
+            }}
             required
             inputMode="numeric"
             pattern="[0-9০-৯]{1,5}"

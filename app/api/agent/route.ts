@@ -8,10 +8,10 @@ import { cachedMouzas } from "@/lib/engines/mouzas";
 
 // POST /api/agent → one turn of the Sathi agent, as a single JSON response.
 // The chat page uses /api/agent/stream (same request, streamed events).
-// Signed-in users only, rate limited per user (lib/ai/agent-gate.ts).
+// Guests and signed-in users, rate limited (lib/ai/agent-gate.ts).
 
 export async function POST(request: Request) {
-  const gate = await agentGate();
+  const gate = await agentGate(request);
   if (gate.deny) return gate.deny;
   const parsed = parseAgentRequest(await request.text());
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });

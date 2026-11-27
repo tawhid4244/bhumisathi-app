@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { speakAloud, stopAloud } from "@/lib/voice-record";
 import type { JomiReport } from "@/lib/engines/jomi-check";
 import type { Severity } from "@/lib/engines/rules";
 import { Bi, useLang, useNum } from "../i18n/LangProvider";
 import { VerdictIcon } from "../VerdictIcon";
 import { SealPanel } from "../seal/SealPanel";
+import type { TitleGraph } from "@/lib/engines/title-graph";
+import { TitleTimeline } from "./TitleTimeline";
 
 // The Jomi Check report, in the visitor's language. Every text comes from the engine in both
 // Bangla and English (reasons, verdict, names, land class); this view only picks one.
@@ -36,19 +40,55 @@ const SEVERITY_LABEL: Record<Severity, { bn: string; en: string }> = {
 
 const btn = "inline-flex min-h-11 items-center rounded-lg border px-3";
 
-export function ReportView({ report }: { report: JomiReport }) {
+export function ReportView({
+  report,
+  graph = null,
+}: {
+  report: JomiReport;
+  graph?: TitleGraph | null;
+}) {
   const { dag } = report;
   const { t, lang } = useLang();
   const num = useNum();
   const dec = (n: number) => t(`${num(n)} শতক`, `${num(n)} dec`);
   const en = lang === "en";
   const holderName = (h: { name_bn: string; name_en?: string }) => (en && h.name_en ? h.name_en : h.name_bn); // prettier-ignore
+  const verdictRef = useRef<HTMLElement>(null);
+  const [speaking, setSpeaking] = useState(false);
+  const [noVoice, setNoVoice] = useState(false);
+
+  // On a phone the verdict would sit under the search form: bring it into view at once.
+  useEffect(() => {
+    if (window.innerWidth < 768) verdictRef.current?.scrollIntoView({ block: "start" });
+    return () => stopAloud();
+  }, [report]);
+
+  /** For people who cannot read well: the place, the verdict, what to do, and why. */
+  function readAloud() {
+    if (speaking) {
+      stopAloud();
+      return setSpeaking(false);
+    }
+    const place = en
+      ? `${dag.mouza_en} mouza, dag ${dag.dag_no}.`
+      : `${dag.mouza_bn} মৌজা, ${num(dag.dag_no)} নম্বর দাগ।`;
+    const why = report.reasons.map((r) => (en ? r.en : r.bn)).join(" ");
+    const text = `${place} ${en ? report.verdict_en : report.verdict_bn}। ${en ? report.advice_en : report.advice_bn} ${en ? "Reasons:" : "কারণ:"} ${why}`; // prettier-ignore
+    setSpeaking(true);
+    void speakAloud(text, lang, () => setSpeaking(false)).then((how) => {
+      if (how === "none") {
+        setSpeaking(false);
+        setNoVoice(true);
+      }
+    });
+  }
 
   return (
     <article aria-labelledby="verdict-title" className="space-y-6">
       {/* Verdict */}
       <section
-        className={`flex items-center gap-4 rounded-2xl p-5 shadow-sm ${VERDICT_STYLE[report.verdict]}`}
+        ref={verdictRef}
+        className={`flex scroll-mt-20 items-center gap-4 rounded-2xl p-5 shadow-sm ${VERDICT_STYLE[report.verdict]}`}
         data-verdict={report.verdict}
       >
         <VerdictIcon verdict={report.verdict} className="h-12 w-12 shrink-0" />
@@ -68,6 +108,24 @@ export function ReportView({ report }: { report: JomiReport }) {
             </p>
           )}
           <p className="mt-1 font-medium">{en ? report.advice_en : report.advice_bn}</p>
+          <button
+            type="button"
+            onClick={readAloud}
+            aria-pressed={speaking}
+            data-testid="read-aloud"
+            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/90 px-4 font-semibold text-ink shadow-sm"
+          >
+            <span aria-hidden="true">{speaking ? "⏹" : "🔊"}</span>
+            {speaking ? t("থামান", "Stop") : t("রিপোর্টটি শুনুন", "Listen to this report")}
+          </button>
+          {noVoice ? (
+            <p className="mt-1 text-sm" role="status">
+              {t(
+                "এই ফোনে বাংলা কণ্ঠস্বর নেই — লেখাটি দেখুন।",
+                "This device has no Bangla voice — please read the text.",
+              )}
+            </p>
+          ) : null}
         </div>
       </section>
 
@@ -172,7 +230,8 @@ export function ReportView({ report }: { report: JomiReport }) {
       </section>
 
       {/* Record chain */}
-      <section aria-labelledby="chain-title">
+      {graph ? <TitleTimeline report={report} graph={graph} /> : null}
+      <section aria-labelledby="chain-title" hidden={!!graph}>
         <h3 id="chain-title" className="text-lg font-semibold">
           <Bi bn="রেকর্ডের ধারা" en="Record chain CS → SA → RS → BS" />
         </h3>

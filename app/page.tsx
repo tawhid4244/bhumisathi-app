@@ -57,6 +57,30 @@ export default function Home() {
                 en="Check land before you buy, read deeds, measure plots, split inheritance and learn the law — by typing or speaking Bangla."
               />
             </p>
+            {/* Voice first: for people who cannot read or type, speaking is the front door. */}
+            <Link
+              href="/chat"
+              data-testid="home-voice"
+              className="animate-fade-up mt-6 flex items-center gap-4 rounded-2xl bg-gold px-5 py-4 text-ink shadow-lg transition [animation-delay:150ms] hover:brightness-105 active:scale-[0.98]"
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white text-3xl shadow"
+              >
+                🎤
+              </span>
+              <span>
+                <span className="block text-xl font-bold">
+                  <T bn="বলে জিজ্ঞাসা করুন" en="Ask by speaking" />
+                </span>
+                <span className="block text-sm">
+                  <T
+                    bn="পড়তে বা লিখতে না পারলেও চলবে — বাংলায় বলুন, সাথী শুনে উত্তর দেবে। অ্যাকাউন্ট লাগবে না।"
+                    en="No need to read or type — speak Bangla and Sathi answers aloud. No account needed."
+                  />
+                </span>
+              </span>
+            </Link>
             <div className="animate-fade-up mt-6 [animation-delay:180ms]">
               <Suspense fallback={<div className="h-40 rounded-2xl bg-white/10" />}>
                 <QuickCheckWithMouzas />

@@ -28,6 +28,12 @@ export async function pruneRateLimits(): Promise<void> {
 export const LIMITS = {
   // The e2e test server raises the per-minute limit (one test account asks many questions).
   agent: { perMinute: Number(process.env.AGENT_RATE_PER_MINUTE) || 15, perDay: 300 },
+  // Guests (no account), per IP; and all guests together per day, to protect the free AI quota.
+  guest: {
+    perMinute: Number(process.env.AGENT_RATE_PER_MINUTE) || 6,
+    perDay: 60,
+    allPerDay: Number(process.env.GUEST_AI_PER_DAY) || 2000,
+  },
   upload: { perMinute: 10 },
   // Per IP. The e2e test server raises it (many test logins come from one machine).
   login: { perMinute: Number(process.env.LOGIN_RATE_PER_MINUTE) || 10 },

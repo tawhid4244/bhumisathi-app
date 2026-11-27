@@ -9,7 +9,7 @@ const body = z.object({ text: z.string().trim().min(1).max(4000), lang: z.enum([
 // is not configured (the browser then uses the device voice). Same gate as Sathi AI.
 export async function POST(request: Request) {
   if (!ttsEnabled()) return new Response(null, { status: 204 });
-  const { deny } = await agentGate();
+  const { deny } = await agentGate(request);
   if (deny) return deny;
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: { bn: "লেখা নেই।", en: "No text." } }, { status: 400 }); // prettier-ignore

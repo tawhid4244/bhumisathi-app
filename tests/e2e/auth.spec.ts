@@ -6,16 +6,30 @@ import { AUTH, SIGNED_OUT } from "./auth-files";
 test.describe("signed out", () => {
   test.use({ storageState: SIGNED_OUT });
 
-  test("Sathi AI asks a visitor to sign in, then brings them back to the chat", async ({
+  test("a visitor can ask Sathi without an account; signing in brings them back to the chat", async ({
     page,
   }) => {
     await page.goto("/chat");
+    await expect(page).toHaveURL(/\/chat$/); // no login wall: most villagers have no email
+    await expect(page.getByTestId("guest-note")).toBeVisible();
+    await page.getByTestId("guest-note").getByRole("link", { name: /লগইন/ }).click();
     await expect(page).toHaveURL(/\/login\?next=%2Fchat/);
     await page.getByLabel(/ইমেইল/).fill("citizen@demo.bhumisathi.test");
     await page.getByLabel(/পাসওয়ার্ড/).fill(process.env.DEMO_USER_PASSWORD!);
     await page.getByRole("button", { name: "লগইন করুন" }).click();
     await expect(page).toHaveURL(/\/chat$/);
     await expect(page.getByTestId("user-bar")).toContainText("নাগরিক");
+  });
+
+  test("a guest asks Sathi and gets the land check — no account, no deed upload", async ({
+    page,
+  }) => {
+    await page.goto("/chat");
+    await page.getByRole("textbox").fill("১৪১ নম্বর দাগের জমি কেনা নিরাপদ কিনা দেখাও");
+    await page.getByRole("button", { name: "পাঠান" }).click();
+    const answer = page.locator('[data-role="assistant"]').last();
+    await expect(answer.locator('[data-tool="jomi_check"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("chat-attach")).toHaveCount(0); // personal tools need an account
   });
 
   test("a wrong password shows one message that does not reveal whether the email exists", async ({
@@ -28,9 +42,13 @@ test.describe("signed out", () => {
     await expect(page.locator("#login-error")).toHaveText("ইমেইল বা পাসওয়ার্ড সঠিক নয়।");
   });
 
-  test("public checks work; AI, uploads and ledger writes need an account", async ({ request }) => {
+  test("public checks and Sathi (guest) work; uploads and ledger writes need an account", async ({
+    request,
+  }) => {
     expect((await request.post("/api/tools/jomi_check", { data: { mouza: "Nayapara", dag_no: 145 } })).status()).toBe(200); // prettier-ignore
-    expect((await request.post("/api/agent/stream", { data: { message: "হ্যালো" } })).status()).toBe(401); // prettier-ignore
+    expect((await request.post("/api/agent/stream", { data: { message: "হ্যালো" } })).status()).toBe(
+      200,
+    ); // guests may ask (rate limited) // prettier-ignore
     expect((await request.post("/api/deed/sample")).status()).toBe(401);
     expect((await request.post("/api/tools/register_sale", { data: {} })).status()).toBe(401);
     expect((await request.post("/api/demo/reset")).status()).toBe(401);

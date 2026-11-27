@@ -2,9 +2,9 @@ import { agentGate } from "@/lib/ai/agent-gate";
 import { audioType, MAX_AUDIO_BYTES, transcribe, TranscribeNotConfiguredError } from "@/lib/ai/transcribe"; // prettier-ignore
 
 // POST /api/voice/transcribe?lang=bn  body: the recorded audio (Content-Type audio/webm, mp4…)
-// → { text }. Same gate as Sathi AI: signed-in users, 15 a minute / 300 a day. Nothing is stored.
+// → { text }. Same gate as Sathi AI (guests too, rate limited). Nothing is stored.
 export async function POST(request: Request) {
-  const { deny } = await agentGate();
+  const { deny } = await agentGate(request);
   if (deny) return deny;
   const type = audioType(request.headers.get("content-type"));
   if (!type) return Response.json({ error: { bn: "এই ধরনের অডিও নেওয়া যায় না।", en: "Unsupported audio type." } }, { status: 415 }); // prettier-ignore

@@ -11,7 +11,7 @@ import { SESSION_COOKIE } from "./lib/auth/session-cookie";
 //    This is only a shortcut: the page itself still checks the session and the role.
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
-const SIGNED_IN_PAGES = ["/chat", "/deed", "/registry", "/my-land", "/admin", "/my", "/inbox"];
+const SIGNED_IN_PAGES = ["/deed", "/registry", "/my-land", "/admin", "/my", "/inbox"];
 const SIGNED_IN_PREFIXES = ["/my/", "/services/apply/"];
 
 export function proxy(request: NextRequest) {

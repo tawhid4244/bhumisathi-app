@@ -38,5 +38,6 @@ test("G1 /check: search form works with Bangla digits", async ({ page }) => {
   await page.getByRole("textbox", { name: /নম্বর/ }).fill("১৪৫");
   await page.getByRole("button", { name: "যাচাই করুন" }).click();
   await expect(page.locator("[data-verdict]")).toHaveAttribute("data-verdict", "green");
-  await expect(page.getByRole("heading", { name: "রেকর্ডের ধারা" })).toBeVisible();
+  // the record chain CS → BS, now as the title-history timeline
+  await expect(page.getByRole("heading", { name: "জমির ইতিহাস — সিএস থেকে আজ" })).toBeVisible();
 });

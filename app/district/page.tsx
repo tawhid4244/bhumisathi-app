@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { AutoRefresh } from "@/components/ui/AutoRefresh";
 import { Bi, T } from "@/components/i18n/LangProvider";
 import { MUTATION_CHAIN, OFFICES } from "@/lib/auth/offices";
 import { districtOverview } from "@/lib/engines/district";
@@ -64,6 +65,7 @@ async function Dashboard() {
   const holders = d.mouzas.reduce((s, m) => s + m.holders, 0);
   return (
     <div className="space-y-6">
+      <AutoRefresh seconds={8} />
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="District totals">
         <Tile bnL="ইউনিয়ন" enL="Unions" v={new Set(d.mouzas.map((m) => m.union_en)).size} />
         <Tile bnL="মৌজা" enL="Mouzas" v={d.mouzas.length} />

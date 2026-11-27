@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { ChatPanel } from "@/components/chat/ChatPanel";
-import { requirePageRole } from "@/lib/auth/guard";
+import { currentUser } from "@/lib/auth/current";
 
 export const metadata: Metadata = { title: "সাথী এআই" };
 
@@ -23,7 +23,7 @@ export default function ChatPage(props: PageProps<"/chat">) {
 async function PrefilledChat({ searchParams }: Pick<PageProps<"/chat">, "searchParams">) {
   const q = (await searchParams).q;
   const text = typeof q === "string" ? q.slice(0, 300) : "";
-  // Sathi AI needs an account (it is rate limited per person).
-  await requirePageRole("citizen", text ? `/chat?q=${encodeURIComponent(text)}` : "/chat");
-  return <ChatPanel initialInput={text} />;
+  // Anyone may ask (guests are rate limited); personal tools need an account.
+  const user = await currentUser();
+  return <ChatPanel initialInput={text} signedIn={!!user} />;
 }

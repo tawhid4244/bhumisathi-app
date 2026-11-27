@@ -9,6 +9,8 @@ import { currentUser } from "@/lib/auth/current";
 import { runTool } from "@/lib/tools/registry";
 import { DagNotFoundError, westernDigits } from "@/lib/engines/ledger";
 import { listMouzas } from "@/lib/engines/mouzas";
+import { loadDagFacts } from "@/lib/engines/records";
+import { titleGraph, type TitleGraph } from "@/lib/engines/title-graph";
 
 export const metadata: Metadata = { title: "জমি যাচাই" };
 
@@ -43,6 +45,7 @@ async function CheckContent({ searchParams }: Pick<PageProps<"/check">, "searchP
   const mouzas = await listMouzas();
 
   let report: JomiReport | null = null;
+  let graph: TitleGraph | null = null;
   let problem: { bn: string; en: string } | null = null;
   if (mouza && rawNo) {
     if (!Number.isInteger(no) || no <= 0) {
@@ -55,6 +58,8 @@ async function CheckContent({ searchParams }: Pick<PageProps<"/check">, "searchP
           by === "khatian" ? { mouza, khatian_no: no } : { mouza, dag_no: no },
           { user: await currentUser() },
         )) as JomiReport;
+        // The plot's knowledge graph for the history timeline (same data, no second audit entry).
+        graph = await loadDagFacts(report.dag.mouza_en, report.dag.dag_no).then(titleGraph).catch(() => null); // prettier-ignore
       } catch (err) {
         if (err instanceof DagNotFoundError || err instanceof KhatianNotFoundError) {
           problem = {
@@ -76,7 +81,7 @@ async function CheckContent({ searchParams }: Pick<PageProps<"/check">, "searchP
           <Bi bn={problem.bn} en={problem.en} sub="text-sm text-ink-soft" block />
         </p>
       ) : null}
-      {report ? <ReportView report={report} /> : null}
+      {report ? <ReportView report={report} graph={graph} /> : null}
       {!report && !problem ? (
         <section className="rounded-xl border border-dashed border-line p-4 text-sm text-ink-soft">
           <p>

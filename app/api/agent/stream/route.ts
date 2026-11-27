@@ -14,7 +14,7 @@ import { cachedMouzas } from "@/lib/engines/mouzas";
 //   {"type":"error","error":{bn,en}}   something went wrong
 
 export async function POST(request: Request) {
-  const gate = await agentGate();
+  const gate = await agentGate(request);
   if (gate.deny) return gate.deny;
   const parsed = parseAgentRequest(await request.text());
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status });

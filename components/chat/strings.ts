@@ -40,6 +40,8 @@ export const STR = {
     noBanglaVoice: "এই ফোনে বাংলা কণ্ঠস্বর নেই, তাই উত্তর পড়ে শোনানো যাচ্ছে না — লেখাটি দেখুন।",
     bigMic: "বলে জিজ্ঞাসা করুন",
     sayAgain: "ঠিক আছে, আবার বলুন।",
+    guestNote: "অ্যাকাউন্ট ছাড়াই জিজ্ঞাসা করছেন। নিজের জমি, দলিলের ছবি বা আবেদনের জন্য",
+    guestLogin: "লগইন করুন",
   },
   en: {
     intro: "Ask anything about land. Sathi checks the records and cites the law.",
@@ -79,6 +81,8 @@ export const STR = {
       "This device has no Bangla voice, so answers are not read aloud — please read the text.",
     bigMic: "Ask by speaking",
     sayAgain: "All right, please say it again.",
+    guestNote: "You are asking without an account. For your own land, deed photos or applications,",
+    guestLogin: "sign in",
   },
 } as const;
 

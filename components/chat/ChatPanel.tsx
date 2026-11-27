@@ -51,7 +51,14 @@ const noSubscribe = () => () => {};
 let seq = 0;
 const newId = () => `t${Date.now().toString(36)}${seq++}`;
 
-export function ChatPanel({ initialInput = "" }: { initialInput?: string }) {
+export function ChatPanel({
+  initialInput = "",
+  signedIn = true,
+}: {
+  initialInput?: string;
+  /** Guests can ask everything public; deed photos and personal services need an account. */
+  signedIn?: boolean;
+}) {
   // The chat follows the site-wide language switch (header), and its own toggle changes both.
   const { lang, setLang } = useLang();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -578,21 +585,23 @@ export function ChatPanel({ initialInput = "" }: { initialInput?: string }) {
             disabled={busy || waitingForAnswer || Boolean(heard)}
             className="min-h-11 flex-1 resize-none rounded-lg border border-line bg-white px-3 py-2 text-base"
           />
-          <label
-            className={`flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-line bg-white text-lg ${busy || waitingForAnswer ? "pointer-events-none opacity-60" : ""}`}
-            title={t.attach}
-          >
-            <span aria-hidden="true">📎</span>
-            <span className="sr-only">{t.attach}</span>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={attachDeed}
-              className="sr-only"
-              disabled={busy || waitingForAnswer}
-              data-testid="chat-attach"
-            />
-          </label>
+          {signedIn ? (
+            <label
+              className={`flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-line bg-white text-lg ${busy || waitingForAnswer ? "pointer-events-none opacity-60" : ""}`}
+              title={t.attach}
+            >
+              <span aria-hidden="true">📎</span>
+              <span className="sr-only">{t.attach}</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={attachDeed}
+                className="sr-only"
+                disabled={busy || waitingForAnswer}
+                data-testid="chat-attach"
+              />
+            </label>
+          ) : null}
           {micSupported ? (
             <button
               type="button"
@@ -651,6 +660,14 @@ export function ChatPanel({ initialInput = "" }: { initialInput?: string }) {
             {voiceNote}
           </p>
         ) : null}
+        {signedIn ? null : (
+          <p className="mt-1 text-xs text-ink-soft" data-testid="guest-note">
+            {t.guestNote}{" "}
+            <Link href="/login?next=%2Fchat" className="font-semibold text-brand-deep underline">
+              {t.guestLogin}
+            </Link>
+          </p>
+        )}
         <p className="mt-1 text-xs text-ink-soft">{t.disclaimer}</p>
       </form>
     </div>
