@@ -6,7 +6,7 @@ import {
   registerLienTool,
   registerSaleTool,
 } from "./ledger-tools";
-import { jomiCheckTool } from "./check-tools";
+import { jomiCheckTool, titleGraphTool } from "./check-tools";
 import { deedReadTool } from "./deed-tools";
 import { lawSearchTool } from "./law-tools";
 import { mapAreaTool } from "./map-tools";
@@ -35,6 +35,7 @@ export const tools: ToolDefinition[] = [
   registerSaleTool,
   registerLienTool,
   jomiCheckTool,
+  titleGraphTool,
   lawSearchTool,
   warishComputeTool,
   deedReadTool,

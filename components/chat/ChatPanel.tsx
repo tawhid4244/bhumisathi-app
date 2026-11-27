@@ -74,7 +74,9 @@ export function ChatPanel({ initialInput = "" }: { initialInput?: string }) {
     setHandsFreeState(on);
   };
   const endRef = useRef<HTMLDivElement>(null);
-  const micSupported = useSyncExternalStore(noSubscribe, () => recognizerCtor() !== null || canRecord(), () => false); // prettier-ignore
+  // Server render assumes a mic (almost every browser can at least record): the big mic is then
+  // part of the first paint, and nothing jumps under the person's finger when the page wakes up.
+  const micSupported = useSyncExternalStore(noSubscribe, () => recognizerCtor() !== null || canRecord(), () => true); // prettier-ignore
   const ttsSupported = useSyncExternalStore(noSubscribe, canSpeak, () => false);
   const t = STR[lang];
 

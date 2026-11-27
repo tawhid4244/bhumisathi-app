@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { jomiCheck } from "../engines/jomi-check";
+import { loadDagFacts } from "../engines/records";
+import { titleGraph } from "../engines/title-graph";
 import { dagRef, dagRefOptionalMouza, ledgerStatusOutput, mouzaFor } from "./ledger-tools";
 import { defineTool } from "./types";
 
@@ -80,4 +82,31 @@ export const jomiCheckTool = defineTool({
       khatian_no: i.khatian_no,
       context: { seller_id: i.seller_id, area_dec: i.area_dec },
     }),
+});
+
+const graphNode = z.object({
+  id: z.string(),
+  type: z.enum(["dag", "khatian", "person", "deed", "baina", "lien", "case", "law"]),
+  label_bn: z.string(),
+  label_en: z.string(),
+});
+
+// The plot's knowledge graph: who held it in each survey, deeds, bainas, mortgages, cases, and
+// the law sections that govern each (graph retrieval alongside the text RAG over the laws).
+export const titleGraphTool = defineTool({
+  name: "title_graph",
+  kind: "read",
+  description: {
+    bn: "দাগের জ্ঞান-গ্রাফ: সিএস→বিএস প্রতিটি জরিপে কারা ছিলেন, দলিল, বায়না, বন্ধক, মামলা ও সংশ্লিষ্ট আইনের ধারা — জমি কীভাবে হাত বদলেছে তা ব্যাখ্যা করতে।",
+    en: "The plot's knowledge graph: who held it in each survey CS→BS, deeds, bainas, mortgages, cases and the governing law sections — to explain how the land changed hands.",
+  },
+  input: z.object({ mouza: dagRefOptionalMouza.shape.mouza, dag_no: dagRef.shape.dag_no }),
+  output: z.object({
+    nodes: z.array(graphNode),
+    edges: z.array(z.object({ from: z.string(), to: z.string(), rel: z.string() })),
+    story_bn: z.array(z.string()),
+    story_en: z.array(z.string()),
+  }),
+  audit: (i) => ({ action: "view_report", mouza: i.mouza, dag_no: i.dag_no, detail: { graph: true } }), // prettier-ignore
+  handler: async (i) => titleGraph(await loadDagFacts(await mouzaFor(i.mouza, i.dag_no), i.dag_no)),
 });

@@ -5,12 +5,19 @@ A bank's assistant, a sub-registry system or Claude Desktop can check a plot wit
 code that Sathi AI and the web pages use: one tool registry, three ways in.
 
 - **Code:** `lib/mcp/server.ts` (server) · `scripts/mcp-server.ts` (stdio entry) · test: `tests/integration/mcp.test.ts`
-- **Transport:** stdio · **SDK:** `@modelcontextprotocol/sdk`
+- **Transports:** stdio (`npm run mcp`) and Streamable HTTP (`/api/mcp`) · **SDK:** `@modelcontextprotocol/sdk`
 - **Run:** `npm run mcp` (reads `.env.local` for the database, like the other scripts)
 
-## Tools offered (10, all read-only and public)
+## Remote: Streamable HTTP
 
-`jomi_check` (red/amber/green land check) · `law_search` (cited law sections, RAG) · `find_dag` ·
+The live site serves the same tools at **`https://bhumisathi-app.vercel.app/api/mcp`** (MCP
+Streamable HTTP, stateless, JSON replies, 60 requests a minute per IP, no login: public read-only
+tools only). Add it to any MCP client that supports remote servers, e.g. in Claude Desktop:
+Settings → Connectors → Add custom connector → that URL.
+
+## Tools offered (11, all read-only and public)
+
+`jomi_check` (red/amber/green land check) · `title_graph` (knowledge graph of the plot: owners per survey, deeds, bainas, mortgages, cases, governing law) · `law_search` (cited law sections, RAG) · `find_dag` ·
 `map_area` · `fee_guide` · `unit_convert` · `warish_compute` (inheritance shares) ·
 `land_tax_due` · `seal_verify` (is a sealed report genuine and current) · `application_track`
 

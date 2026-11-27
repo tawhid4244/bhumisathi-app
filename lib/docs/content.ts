@@ -183,7 +183,7 @@ export const SECTIONS: DocSection[] = [
       ],
       ["Voice", "Web Speech API (bn-BD) + speech synthesis, Bangla number parser"],
       ["Infra", "Vercel (sin1), GitHub; tests: Vitest, Playwright + axe-core"],
-      ["Agents", "MCP server over stdio (npm run mcp) with 10 read-only tools"],
+      ["Agents", "MCP server over stdio (npm run mcp) and Streamable HTTP (/api/mcp) with 11 read-only tools"],
     ],
   },
   {

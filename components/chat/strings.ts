@@ -100,6 +100,7 @@ export const TOOL_LABEL: Record<string, Record<Lang, string>> = {
   find_dag: { bn: "দাগ খোঁজা হয়েছে", en: "Dag found" },
   ledger_status: { bn: "লেজার দেখা হয়েছে", en: "Ledger checked" },
   jomi_check: { bn: "জমি যাচাই করা হয়েছে", en: "Land checked" },
+  title_graph: { bn: "জমির ইতিহাস-গ্রাফ দেখা হয়েছে", en: "Title history graph read" },
   law_search: { bn: "আইন খোঁজা হয়েছে", en: "Law searched" },
   map_area: { bn: "ম্যাপে মাপা হয়েছে", en: "Measured on map" },
   warish_compute: { bn: "ওয়ারিশ হিসাব হয়েছে", en: "Inheritance calculated" },

@@ -101,7 +101,7 @@ npm run eval:ai    # 20 held-out questions on the real model (uses AI quota)
 
 ### MCP server
 
-`npm run mcp` offers the 10 public read-only land tools (Jomi Check, law search, fees, inheritance…)
+`npm run mcp` offers the 11 public read-only land tools (Jomi Check, law search, fees, inheritance…)
 to any AI agent over the Model Context Protocol (stdio). Ledger writes are never exposed.
 Setup for Claude Desktop: [docs/MCP.md](docs/MCP.md).
 
