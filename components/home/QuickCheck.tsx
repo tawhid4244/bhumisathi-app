@@ -56,7 +56,8 @@ export function QuickCheck({ mouzas }: { mouzas: MouzaOption[] }) {
           <input
             value={dag}
             onChange={(e) => {
-              setDag(e.target.value);
+              // Bangla mode shows Bangla digits as you type (the search accepts both)
+              setDag(lang === "bn" ? e.target.value.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]!) : e.target.value); // prettier-ignore
               setError(false);
             }}
             inputMode="numeric"
